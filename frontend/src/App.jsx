@@ -4,7 +4,7 @@ import {
   Play, Pause, Volume2, VolumeX, Video, Headphones,
   Sun, Wind, Waves, Navigation, Send, MapPin, Newspaper,
   Sparkles, Megaphone, Signal, Sliders, Lock, Trash2, CheckCircle2,
-  ArrowLeft, Clock, BarChart3, Mic, MicOff, SkipForward
+  ArrowLeft, Clock, BarChart3, Mic, MicOff, SkipForward, Radio, Upload, Music
 } from 'lucide-react';
 
 export default function App() {
@@ -38,6 +38,11 @@ export default function App() {
   const recorderRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const animVuRef = useRef(null);
+
+  // Acervo MP3 & Fonte Externa (Mesa Física)
+  const [acervo, setAcervo] = useState({ musicas: [], vinhetas: [] });
+  const [urlMesaExterna, setUrlMesaExterna] = useState('http://localhost:8000/ao-vivo.mp3');
+  const [enviandoMp3, setEnviandoMp3] = useState(false);
 
   // Mural do Ouvinte
   const [nome, setNome] = useState('');
@@ -80,11 +85,24 @@ export default function App() {
     window.history.pushState({}, '', destino === 'estudio' ? '/estudio' : '/');
   };
 
+  const carregarAcervo = () => {
+    if (!pin) return;
+    fetch('/api/acervo', { headers: { 'X-Studio-Pin': pin } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setAcervo(data);
+      })
+      .catch(() => {});
+  };
+
   const carregarDados = () => {
     fetch('/api/status')
       .then((r) => r.json())
       .then((data) => {
         setStatus(data);
+        if (data?.mesa?.url_mesa_externa) {
+          setUrlMesaExterna(data.mesa.url_mesa_externa);
+        }
         setFormStatus((prev) =>
           prev.programa_atual
             ? prev
@@ -120,6 +138,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (autenticado) carregarAcervo();
+  }, [autenticado]);
+
+  useEffect(() => {
     carregarNoticias(bairroFiltro);
   }, [bairroFiltro]);
 
@@ -141,7 +163,67 @@ export default function App() {
     }
   };
 
-  // Controle do Microfone Ao Vivo
+  const alternarFonteTransmissao = async (novaFonte) => {
+    const res = await fetch('/api/transmissao/fonte', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Studio-Pin': pin,
+      },
+      body: JSON.stringify({ fonte: novaFonte, url_externa: urlMesaExterna }),
+    });
+    if (res.ok) {
+      carregarDados();
+      setFeedbackMesa(
+        novaFonte === 'mesa_externa'
+          ? 'Sinal comutado para Mesa Física / Encoder Ao Vivo!'
+          : 'Sinal comutado para AutoDJ Nuvem!'
+      );
+      setTimeout(() => setFeedbackMesa(''), 3500);
+      if (isPlaying && audioRef.current) {
+        const alvo = novaFonte === 'mesa_externa' ? urlMesaExterna : '/api/stream-piloto';
+        audioRef.current.src = `${alvo}?t=${Date.now()}`;
+        audioRef.current.play().catch(() => {});
+      }
+    }
+  };
+
+  const handleUploadMp3 = async (e, tipo) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setEnviandoMp3(true);
+    try {
+      const fd = new FormData();
+      fd.append('tipo', tipo);
+      fd.append('arquivo', file);
+      const res = await fetch('/api/acervo/upload', {
+        method: 'POST',
+        headers: { 'X-Studio-Pin': pin },
+        body: fd,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAcervo(data);
+        setFeedbackMesa(`Arquivo "${file.name}" adicionado em ${tipo}!`);
+        setTimeout(() => setFeedbackMesa(''), 3000);
+      }
+    } finally {
+      setEnviandoMp3(false);
+      e.target.value = '';
+    }
+  };
+
+  const removerMp3 = async (tipo, nomeArquivo) => {
+    const res = await fetch(`/api/acervo/${tipo}/${encodeURIComponent(nomeArquivo)}`, {
+      method: 'DELETE',
+      headers: { 'X-Studio-Pin': pin },
+    });
+    if (res.ok) {
+      setAcervo(await res.json());
+    }
+  };
+
+  // Controle do Microfone Ao Vivo (Cadeia Vocal de Estúdio)
   const iniciarMicrofone = async () => {
     setErroMic('');
     try {
@@ -158,24 +240,20 @@ export default function App() {
       const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       const source = audioCtx.createMediaStreamSource(stream);
 
-      // 1. Filtro Passa-Alta (110Hz): elimina grave de ventilador, ar e ruído de sala
       const highPass = audioCtx.createBiquadFilter();
       highPass.type = 'highpass';
       highPass.frequency.value = 110;
 
-      // 2. Realce de presença vocal (2.8kHz): deixa a palavra nítida na frente do ambiente
       const voicePresence = audioCtx.createBiquadFilter();
       voicePresence.type = 'peaking';
       voicePresence.frequency.value = 2800;
       voicePresence.Q.value = 1.2;
       voicePresence.gain.value = 4.5;
 
-      // 3. Filtro Passa-Baixa (7.5kHz): corta chiado agudo de fundo
       const lowPass = audioCtx.createBiquadFilter();
       lowPass.type = 'lowpass';
       lowPass.frequency.value = 7500;
 
-      // 4. Compressor de locução
       const compressor = audioCtx.createDynamicsCompressor();
       compressor.threshold.value = -24;
       compressor.knee.value = 12;
@@ -183,7 +261,6 @@ export default function App() {
       compressor.attack.value = 0.005;
       compressor.release.value = 0.18;
 
-      // 5. Noise Gate controlado pelo nível da voz
       const gateGain = audioCtx.createGain();
       gateGain.gain.value = 0.0;
 
@@ -202,13 +279,11 @@ export default function App() {
 
       const atualizarVu = () => {
         analyser.getByteFrequencyData(dataArray);
-        // Foca apenas nas bandas de frequência da voz humana (bins 3 a 45)
         const sliceVoz = dataArray.slice(3, 45);
         const media = sliceVoz.reduce((a, b) => a + b, 0) / sliceVoz.length;
         const nivel = Math.min(100, Math.round((media / 110) * 100));
         setNivelMic(nivel);
 
-        // Noise Gate: abre rápido quando há fala (> 14%) e fecha suavemente no silêncio
         const alvoGanho = nivel > 14 ? 1.35 : 0.0;
         gateGain.gain.setTargetAtTime(alvoGanho, audioCtx.currentTime, nivel > 14 ? 0.015 : 0.08);
 
@@ -239,8 +314,9 @@ export default function App() {
               ws.send(ev.data);
             }
           };
-          recorder.start(150);
+          recorder.start(250);
           setMicAtivo(true);
+          if (audioRef.current) audioRef.current.volume = Math.min(volume, 0.15);
           carregarDados();
         } catch (err) {
           setErroMic(`Erro no gravador do navegador: ${err.message}`);
@@ -252,13 +328,13 @@ export default function App() {
         if (ev.code === 1008) {
           setErroMic('PIN recusado pelo servidor (1008). Saia e entre novamente na Mesa.');
         } else if (!ev.wasClean) {
-          setErroMic(`Conexão encerrada (código ${ev.code}). Verifique se o backend na porta 8080 está ativo.`);
+          setErroMic(`Conexão encerrada (código ${ev.code}). Verifique se o backend está ativo.`);
         }
         pararMicrofone(true);
       };
 
       ws.onerror = () => {
-        setErroMic('Não foi possível alcançar ws://127.0.0.1:8080/ws/microfone.');
+        setErroMic('Não foi possível alcançar o canal de áudio do servidor.');
       };
     } catch (err) {
       setErroMic(`Erro de microfone: ${err.message}`);
@@ -278,6 +354,7 @@ export default function App() {
     }
     setMicAtivo(false);
     setNivelMic(0);
+    if (audioRef.current) audioRef.current.volume = volume;
     if (!manterErro) setErroMic('');
     carregarDados();
   };
@@ -317,7 +394,6 @@ export default function App() {
     };
   }, [modoEstudio, status?.stream_video_hls]);
 
-  // Sempre reconecta ao stream ao vivo sem usar buffer antigo quando dá Play
   const togglePlay = () => {
     if (!audioRef.current) return;
     if (isPlaying) {
@@ -485,10 +561,25 @@ export default function App() {
   const totalVotos = enquete ? (enquete.votos_a + enquete.votos_b + enquete.votos_c) : 0;
   const pct = (v) => (totalVotos > 0 ? Math.round((v / totalVotos) * 100) : 0);
   const autoDjPausado = Boolean(status?.mesa?.pausado);
+  const fonteAtiva = status?.mesa?.fonte_ativa || 'autodj';
 
   return (
     <div className="min-h-screen bg-[#06131f] text-slate-100 pb-28">
-      <audio ref={audioRef} preload="none" onEnded={() => { fetch("/api/autodj/proxima", { method: "POST" }).then(() => { if (audioRef.current) { audioRef.current.src = `/api/stream-piloto?t=${Date.now()}`; audioRef.current.play().catch(() => {}); } carregarDados(); }); }} />
+      <audio
+        ref={audioRef}
+        preload="none"
+        onEnded={() => {
+          if (fonteAtiva === 'autodj') {
+            fetch('/api/autodj/proxima', { method: 'POST' }).then(() => {
+              if (audioRef.current) {
+                audioRef.current.src = `/api/stream-piloto?t=${Date.now()}`;
+                audioRef.current.play().catch(() => {});
+              }
+              carregarDados();
+            });
+          }
+        }}
+      />
 
       <header className="sticky top-0 z-30 bg-[#06131f]/90 backdrop-blur-md border-b border-sky-900/40">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
@@ -941,7 +1032,70 @@ export default function App() {
                 </div>
               )}
 
-              {/* Mesa de Som: AutoDJ + Microfone Ao Vivo */}
+              {/* Seletor de Fonte: AutoDJ Nuvem vs Mesa Física Profissional */}
+              <div className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/60 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                      <Radio className="w-5 h-5 text-amber-400" />
+                      Modo de Operação da Emissora
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Alterne entre a automação 24h no servidor ou o sinal ao vivo vindo da mesa física de som.
+                    </p>
+                  </div>
+
+                  <div className="inline-flex rounded-xl bg-slate-950 p-1 border border-sky-800/60">
+                    <button
+                      type="button"
+                      onClick={() => alternarFonteTransmissao('autodj')}
+                      className={`px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                        fonteAtiva === 'autodj'
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      AutoDJ Nuvem (24h)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => alternarFonteTransmissao('mesa_externa')}
+                      className={`px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                        fonteAtiva === 'mesa_externa'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Mesa Física / Estúdio Elton
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-slate-950/70 border border-sky-900/50 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                  <div className="md:col-span-8">
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      URL do Stream da Mesa Física (Icecast / RadioBOSS / BUTT)
+                    </label>
+                    <input
+                      type="text"
+                      value={urlMesaExterna}
+                      onChange={(e) => setUrlMesaExterna(e.target.value)}
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-sky-800/60 text-xs font-mono text-sky-200"
+                    />
+                  </div>
+                  <div className="md:col-span-4">
+                    <button
+                      type="button"
+                      onClick={() => alternarFonteTransmissao('mesa_externa')}
+                      className="w-full py-2 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs transition"
+                    >
+                      Conectar Sinal da Mesa
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Mesa de Som Local: AutoDJ + Microfone Web */}
               <div className="p-6 rounded-3xl bg-gradient-to-r from-[#0b2238] to-[#112a45] border border-sky-700/60 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-sky-800/50">
                   <div>
@@ -973,12 +1127,12 @@ export default function App() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className={`w-3 h-3 rounded-full ${micAtivo ? 'bg-red-500 animate-ping' : 'bg-slate-600'}`} />
-                      <h2 className="text-lg font-bold text-white">Microfone do Locutor (Entrar Ao Vivo)</h2>
+                      <h2 className="text-lg font-bold text-white">Microfone Rápido via Navegador (Boletins / Externas)</h2>
                     </div>
                     <p className="text-xs text-slate-300 mt-1">
                       {micAtivo
-                        ? 'Microfone NO AR! Voz ativa na saída e música reduzida em segundo plano.'
-                        : 'Clique ao lado para abrir seu microfone por cima da programação.'}
+                        ? 'Microfone NO AR! Voz ativa com filtro vocal e música reduzida.'
+                        : 'Use para entradas rápidas sem mesa física, com filtro passa-alta e noise gate.'}
                     </p>
                     {erroMic && <p className="text-xs text-red-400 mt-1">{erroMic}</p>}
 
@@ -1014,6 +1168,73 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Gerenciador de Acervo MP3 (Músicas & Vinhetas) */}
+              <div className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                      <Music className="w-5 h-5 text-sky-400" />
+                      Acervo do AutoDJ (Músicas & Vinhetas MP3)
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Envie músicas e vinhetas do Elton Hermes direto para a programação automática (1 vinheta a cada 2 músicas).
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition">
+                      <Upload className="w-4 h-4" />
+                      {enviandoMp3 ? 'Enviando...' : 'Subir Música (.mp3)'}
+                      <input type="file" accept=".mp3,audio/mpeg" className="hidden" onChange={(e) => handleUploadMp3(e, 'musicas')} />
+                    </label>
+                    <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition">
+                      <Upload className="w-4 h-4" />
+                      {enviandoMp3 ? 'Enviando...' : 'Subir Vinheta (.mp3)'}
+                      <input type="file" accept=".mp3,audio/mpeg" className="hidden" onChange={(e) => handleUploadMp3(e, 'vinhetas')} />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                  <div className="p-4 rounded-2xl bg-slate-950/60 border border-sky-900/40">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-sky-300 mb-2">
+                      Músicas na Programação ({acervo.musicas.length})
+                    </h3>
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                      {acervo.musicas.map((m) => (
+                        <div key={m} className="flex items-center justify-between gap-2 text-xs p-2 rounded-lg bg-slate-900/80">
+                          <span className="truncate text-slate-200">{m}</span>
+                          <button type="button" onClick={() => removerMp3('musicas', m)} className="text-red-400 hover:text-red-300 shrink-0">
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-slate-950/60 border border-sky-900/40">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-2">
+                      Vinhetas & Plástica ({acervo.vinhetas.length})
+                    </h3>
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                      {acervo.vinhetas.length === 0 ? (
+                        <p className="text-xs text-slate-500">Nenhuma vinheta enviada ainda.</p>
+                      ) : (
+                        acervo.vinhetas.map((v) => (
+                          <div key={v} className="flex items-center justify-between gap-2 text-xs p-2 rounded-lg bg-slate-900/80">
+                            <span className="truncate text-slate-200">{v}</span>
+                            <button type="button" onClick={() => removerMp3('vinhetas', v)} className="text-red-400 hover:text-red-300 shrink-0">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Controle No Ar + Trânsito */}
               <form onSubmit={salvarStatusNoAr} className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-4">
                 <h2 className="text-lg font-bold text-white">Controle do Ar & Boletim de Trânsito</h2>
 
@@ -1271,8 +1492,3 @@ export default function App() {
     </div>
   );
 }
-
-
-
-
-

@@ -1,22 +1,30 @@
 ﻿from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
-from fastapi import FastAPI, HTTPException, Header, WebSocket, WebSocketDisconnect
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Header, WebSocket, WebSocketDisconnect, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import os
+import shutil
 
 from app.database import get_conn, init_db
 from app.services.weather import obter_dados_buzios
 from app.services.autodj import (
+    MUSICAS_DIR,
+    VINHETAS_DIR,
     obter_arquivo_atual,
     avancar_faixa,
     obter_faixa_atual,
     injetar_audio_microfone,
     ativar_microfone,
-    microfone_esta_ativo,
     comando_autodj,
     obter_estado_mesa,
+    configurar_fonte_transmissao,
+    obter_stream_ativo_url,
+    listar_arquivos_acervo,
+    remover_arquivo_acervo,
 )
 
 STUDIO_PIN = os.getenv("STUDIO_PIN", "buzios2026")
@@ -29,7 +37,7 @@ async def lifespan(app: FastAPI):
         conn.execute("UPDATE radio_status SET stream_audio_url = '/api/stream-piloto' WHERE id = 1")
     yield
 
-app = FastAPI(title="Rádio Líder Búzios API", version="1.5.0", lifespan=lifespan)
+app = FastAPI(title="Rádio Líder Búzios API", version="1.7.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -71,6 +79,10 @@ class AutoDjComandoIn(BaseModel):
     acao: str
     valor: float | None = None
 
+class FonteTransmissaoIn(BaseModel):
+    fonte: str
+    url_externa: str | None = None
+
 def _verificar_pin(x_studio_pin: str | None):
     if x_studio_pin != STUDIO_PIN:
         raise HTTPException(status_code=401, detail="PIN do estúdio inválido")
@@ -91,6 +103,45 @@ def proxima_faixa_publica():
 def post_comando_autodj(payload: AutoDjComandoIn, x_studio_pin: str | None = Header(default=None)):
     _verificar_pin(x_studio_pin)
     return comando_autodj(payload.acao, payload.valor)
+
+@app.post("/api/transmissao/fonte")
+def alterar_fonte_transmissao(payload: FonteTransmissaoIn, x_studio_pin: str | None = Header(default=None)):
+    _verificar_pin(x_studio_pin)
+    estado = configurar_fonte_transmissao(payload.fonte, payload.url_externa)
+    with get_conn() as conn:
+        conn.execute("UPDATE radio_status SET stream_audio_url = ? WHERE id = 1", (obter_stream_ativo_url(),))
+    return estado
+
+@app.get("/api/acervo")
+def get_acervo(x_studio_pin: str | None = Header(default=None)):
+    _verificar_pin(x_studio_pin)
+    return listar_arquivos_acervo()
+
+@app.post("/api/acervo/upload")
+async def upload_acervo(
+    tipo: str = Form(...),
+    arquivo: UploadFile = File(...),
+    x_studio_pin: str | None = Header(default=None),
+):
+    _verificar_pin(x_studio_pin)
+    if not arquivo.filename.lower().endswith(".mp3"):
+        raise HTTPException(status_code=400, detail="Envie apenas arquivos .mp3")
+    destino_dir = MUSICAS_DIR if tipo == "musicas" else VINHETAS_DIR if tipo == "vinhetas" else None
+    if not destino_dir:
+        raise HTTPException(status_code=400, detail="Tipo deve ser 'musicas' ou 'vinhetas'")
+
+    nome_seguro = Path(arquivo.filename).name
+    destino = destino_dir / nome_seguro
+    with open(destino, "wb") as buffer:
+        shutil.copyfileobj(arquivo.file, buffer)
+    return listar_arquivos_acervo()
+
+@app.delete("/api/acervo/{tipo}/{nome_arquivo}")
+def delete_acervo(tipo: str, nome_arquivo: str, x_studio_pin: str | None = Header(default=None)):
+    _verificar_pin(x_studio_pin)
+    if not remover_arquivo_acervo(tipo, nome_arquivo):
+        raise HTTPException(status_code=404, detail="Arquivo não encontrado")
+    return listar_arquivos_acervo()
 
 @app.websocket("/ws/microfone")
 async def websocket_microfone(websocket: WebSocket, pin: str = ""):
@@ -115,6 +166,7 @@ def get_radio_status():
         data["no_ar"] = bool(data["no_ar"])
         data["estudio_cam_ativa"] = bool(data["estudio_cam_ativa"])
         data["mesa"] = obter_estado_mesa()
+        data["stream_audio_url"] = obter_stream_ativo_url()
         data["tocando_agora"] = obter_faixa_atual()
         return data
 
@@ -250,3 +302,15 @@ def deletar_recado(recado_id: int, x_studio_pin: str | None = Header(default=Non
     with get_conn() as conn:
         conn.execute("DELETE FROM recados WHERE id = ?", (recado_id,))
     return {"ok": True}
+
+# Em producao (VPS Contabo), serve o frontend compilado diretamente se existir
+DIST_DIR = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+if DIST_DIR.exists():
+    app.mount("/assets", StaticFiles(directory=DIST_DIR / "assets"), name="assets")
+
+    @app.get("/{full_path:path}")
+    def serve_spa(full_path: str):
+        arquivo_estatico = DIST_DIR / full_path
+        if full_path and arquivo_estatico.exists() and arquivo_estatico.is_file():
+            return FileResponse(arquivo_estatico)
+        return FileResponse(DIST_DIR / "index.html")
