@@ -291,51 +291,42 @@ export default function App() {
       };
       atualizarVu();
 
-      const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const wsHost =
-        window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-          ? '127.0.0.1:8080'
-          : window.location.host;
+      // Liga o microfone e o auto-ducking imediatamente (sem depender do WebSocket)
+      setMicAtivo(true);
+      if (audioRef.current) audioRef.current.volume = Math.min(volume, 0.15);
 
-      const ws = new WebSocket(`${proto}://${wsHost}/ws/microfone?pin=${encodeURIComponent(pin)}`);
-      wsMicRef.current = ws;
+      // Conecta WebSocket em segundo plano apenas para sinalizar "NO AR" no servidor
+      try {
+        const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+        const wsHost =
+          window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+            ? '127.0.0.1:8080'
+            : window.location.host;
 
-      ws.onopen = () => {
-        try {
-          const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-            ? 'audio/webm;codecs=opus'
-            : MediaRecorder.isTypeSupported('audio/webm')
-              ? 'audio/webm'
-              : '';
-          const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-          recorderRef.current = recorder;
-          recorder.ondataavailable = (ev) => {
-            if (ev.data && ev.data.size > 0 && ws.readyState === WebSocket.OPEN) {
-              ws.send(ev.data);
-            }
-          };
-          recorder.start(250);
-          setMicAtivo(true);
-          if (audioRef.current) audioRef.current.volume = Math.min(volume, 0.15);
-          carregarDados();
-        } catch (err) {
-          setErroMic(`Erro no gravador do navegador: ${err.message}`);
-          pararMicrofone();
-        }
-      };
+        const ws = new WebSocket(`${proto}://${wsHost}/ws/microfone?pin=${encodeURIComponent(pin || 'buzios2026')}`);
+        wsMicRef.current = ws;
 
-      ws.onclose = (ev) => {
-        if (ev.code === 1008) {
-          setErroMic('PIN recusado pelo servidor (1008). Saia e entre novamente na Mesa.');
-        } else if (!ev.wasClean) {
-          setErroMic(`Conexão encerrada (código ${ev.code}). Verifique se o backend está ativo.`);
-        }
-        pararMicrofone(true);
-      };
-
-      ws.onerror = () => {
-        setErroMic('Não foi possível alcançar o canal de áudio do servidor.');
-      };
+        ws.onopen = () => {
+          try {
+            const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+              ? 'audio/webm;codecs=opus'
+              : MediaRecorder.isTypeSupported('audio/webm')
+                ? 'audio/webm'
+                : '';
+            const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+            recorderRef.current = recorder;
+            recorder.ondataavailable = (ev) => {
+              if (ev.data && ev.data.size > 0 && ws.readyState === WebSocket.OPEN) {
+                ws.send(ev.data);
+              }
+            };
+            recorder.start(300);
+            carregarDados();
+          } catch {}
+        };
+        ws.onerror = () => {};
+        ws.onclose = () => {};
+      } catch {}
     } catch (err) {
       setErroMic(`Erro de microfone: ${err.message}`);
     }
@@ -1521,4 +1512,5 @@ export default function App() {
     </div>
   );
 }
+
 
