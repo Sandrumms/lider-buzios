@@ -11,6 +11,7 @@ import shutil
 
 from app.database import get_conn, init_db
 from app.services.weather import obter_dados_buzios
+from app.services.news_fetcher import sincronizar_noticias_automaticas
 from app.services.autodj import (
     MUSICAS_DIR,
     VINHETAS_DIR,
@@ -35,9 +36,10 @@ async def lifespan(app: FastAPI):
     init_db()
     with get_conn() as conn:
         conn.execute("UPDATE radio_status SET stream_audio_url = '/api/stream-piloto' WHERE id = 1")
+    await sincronizar_noticias_automaticas(forcar=True)
     yield
 
-app = FastAPI(title="Rádio Líder Búzios API", version="1.7.0", lifespan=lifespan)
+app = FastAPI(title="Rádio Líder Búzios API", version="1.8.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -193,12 +195,7 @@ def update_radio_status(payload: StatusUpdateIn, x_studio_pin: str | None = Head
 
 @app.get("/api/buzios-agora")
 async def get_buzios_agora():
-    dados = await obter_dados_buzios()
-    with get_conn() as conn:
-        row = conn.execute("SELECT portico, estrada_usina, centro FROM radio_status WHERE id = 1").fetchone()
-        if row:
-            dados["transito"] = dict(row)
-    return dados
+    return await obter_dados_buzios()
 
 @app.get("/api/programacao")
 def get_programacao():
@@ -249,16 +246,23 @@ def atualizar_enquete(payload: EnqueteUpdateIn, x_studio_pin: str | None = Heade
         return dict(row)
 
 @app.get("/api/noticias")
-def get_noticias(bairro: str | None = None):
+async def get_noticias(bairro: str | None = None):
+    await sincronizar_noticias_automaticas(forcar=False)
     with get_conn() as conn:
         if bairro and bairro.lower() != "todos":
             rows = conn.execute(
-                "SELECT * FROM noticias WHERE LOWER(bairro) = LOWER(?) ORDER BY id DESC",
+                "SELECT * FROM noticias WHERE LOWER(bairro) = LOWER(?) ORDER BY id DESC LIMIT 20",
                 (bairro,),
             ).fetchall()
         else:
-            rows = conn.execute("SELECT * FROM noticias ORDER BY id DESC").fetchall()
+            rows = conn.execute("SELECT * FROM noticias ORDER BY id DESC LIMIT 20").fetchall()
         return [dict(r) for r in rows]
+
+@app.post("/api/noticias/sincronizar")
+async def forcar_sync_noticias(x_studio_pin: str | None = Header(default=None)):
+    _verificar_pin(x_studio_pin)
+    novas = await sincronizar_noticias_automaticas(forcar=True)
+    return {"novas": novas}
 
 @app.post("/api/noticias")
 def criar_noticia(noticia: NoticiaIn, x_studio_pin: str | None = Header(default=None)):
@@ -303,7 +307,6 @@ def deletar_recado(recado_id: int, x_studio_pin: str | None = Header(default=Non
         conn.execute("DELETE FROM recados WHERE id = ?", (recado_id,))
     return {"ok": True}
 
-# Em producao (VPS Contabo), serve o frontend compilado diretamente se existir
 DIST_DIR = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 if DIST_DIR.exists():
     app.mount("/assets", StaticFiles(directory=DIST_DIR / "assets"), name="assets")

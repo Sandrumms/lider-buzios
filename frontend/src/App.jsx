@@ -729,42 +729,71 @@ export default function App() {
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
                     <MapPin className="w-4 h-4 text-amber-400" />
-                    Búzios Agora
+                    Armação dos Búzios
                   </span>
                   <span className="text-[11px] text-emerald-400 font-medium">
-                    {buzios?.fonte || 'Ao Vivo'}
+                    {buzios?.fonte || 'Automático'}
                   </span>
                 </div>
 
-                <div className="mt-4 flex items-end justify-between">
-                  <div>
-                    <div className="text-4xl font-extrabold text-white">
-                      {buzios?.temperatura_c ?? 27}°C
-                    </div>
-                    <p className="text-sm text-sky-200 mt-1">{buzios?.condicao || 'Carregando...'}</p>
-                  </div>
-                  <Sun className="w-12 h-12 text-amber-400" />
+                {/* Seletor rápido de bairros de Búzios */}
+                <div className="mt-3 flex flex-wrap gap-1">
+                  {['Centro', 'Geribá', 'Ferradura', 'Manguinhos', 'Tucuns', 'Rasa'].map((b) => (
+                    <button
+                      key={b}
+                      type="button"
+                      onClick={() => setBairro(b)}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
+                        (buzios?.bairros?.[bairro] ? bairro : 'Centro') === b
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'bg-slate-950/60 text-slate-300 hover:bg-sky-900/60'
+                      }`}
+                    >
+                      {b}
+                    </button>
+                  ))}
                 </div>
 
-                <div className="mt-5 space-y-2.5 text-sm">
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/50">
-                    <span className="flex items-center gap-2 text-slate-300"><Wind className="w-4 h-4 text-sky-400" /> Vento</span>
-                    <span className="font-semibold text-white">{buzios?.vento || '--'}</span>
-                  </div>
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/50">
-                    <span className="flex items-center gap-2 text-slate-300"><Waves className="w-4 h-4 text-sky-400" /> Mar</span>
-                    <span className="font-semibold text-white text-right text-xs sm:text-sm">{buzios?.mare || '--'}</span>
-                  </div>
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/50">
-                    <span className="flex items-center gap-2 text-slate-300"><Waves className="w-4 h-4 text-amber-400" /> Ondas Tucuns</span>
-                    <span className="font-semibold text-white text-xs sm:text-sm">{buzios?.ondas_tucuns || '--'}</span>
-                  </div>
-                </div>
+                {(() => {
+                  const ativo = buzios?.bairros?.[bairro] || buzios?.bairros?.Centro;
+                  return (
+                    <>
+                      <div className="mt-3 flex items-end justify-between">
+                        <div>
+                          <div className="text-4xl font-extrabold text-white">
+                            {ativo?.temperatura_c ?? buzios?.temperatura_c ?? 27}°C
+                          </div>
+                          <p className="text-xs text-amber-300 font-semibold mt-0.5">
+                            {ativo?.praia || 'Orla Bardot / Centro'} • Sensação {ativo?.sensacao_c ?? 28}°C
+                          </p>
+                          <p className="text-xs text-sky-200 mt-0.5">{ativo?.condicao || buzios?.condicao || 'Carregando...'}</p>
+                        </div>
+                        <Sun className="w-11 h-11 text-amber-400 shrink-0" />
+                      </div>
+
+                      <div className="mt-4 space-y-2 text-sm">
+                        <div className="flex items-center justify-between p-2 rounded-xl bg-slate-950/50">
+                          <span className="flex items-center gap-2 text-slate-300 text-xs"><Wind className="w-4 h-4 text-sky-400" /> Vento</span>
+                          <span className="font-semibold text-white text-xs">{ativo?.vento || buzios?.vento || '--'}</span>
+                        </div>
+                        <div className="flex items-center justify-between p-2 rounded-xl bg-slate-950/50">
+                          <span className="flex items-center gap-2 text-slate-300 text-xs"><Waves className="w-4 h-4 text-sky-400" /> Tábua de Maré</span>
+                          <span className="font-semibold text-white text-xs">{buzios?.mare || '--'}</span>
+                        </div>
+                        <div className="flex items-center justify-between p-2 rounded-xl bg-slate-950/50">
+                          <span className="flex items-center gap-2 text-slate-300 text-xs"><Waves className="w-4 h-4 text-amber-400" /> Mar / Ondas</span>
+                          <span className="font-semibold text-white text-xs">{ativo?.ondas || buzios?.ondas_centro || '--'}</span>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
               <div className="mt-4 pt-3 border-t border-sky-800/40">
-                <p className="text-xs font-semibold text-slate-400 flex items-center gap-1.5 mb-2">
-                  <Navigation className="w-3.5 h-3.5 text-emerald-400" /> Trânsito na Península
+                <p className="text-xs font-semibold text-slate-400 flex items-center justify-between mb-2">
+                  <span className="flex items-center gap-1.5"><Navigation className="w-3.5 h-3.5 text-emerald-400" /> Trânsito Automático</span>
+                  <span className="text-[10px] text-slate-500">{buzios?.atualizado_em || ''}</span>
                 </p>
                 <div className="grid grid-cols-3 gap-2 text-center text-xs">
                   <div className="p-2 rounded-lg bg-slate-950/60">
@@ -882,7 +911,7 @@ export default function App() {
                   Notícias de Búzios
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
-                  {['Todos', 'Tucuns', 'Centro', 'Geribá', 'Manguinhos', 'Rasa'].map((b) => (
+                  {['Todos', 'Búzios', 'Centro', 'Geribá', 'Manguinhos', 'Tucuns', 'Rasa'].map((b) => (
                     <button
                       key={b}
                       onClick={() => setBairroFiltro(b)}
@@ -1066,7 +1095,7 @@ export default function App() {
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      Mesa Física / Estúdio Elton
+                      Mesa Física / Estúdio Edson Ramos
                     </button>
                   </div>
                 </div>
@@ -1177,7 +1206,7 @@ export default function App() {
                       Acervo do AutoDJ (Músicas & Vinhetas MP3)
                     </h2>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Envie músicas e vinhetas do Elton Hermes direto para a programação automática (1 vinheta a cada 2 músicas).
+                      Envie músicas e vinhetas do Edson Ramos direto para a programação automática (1 vinheta a cada 2 músicas).
                     </p>
                   </div>
 
@@ -1492,3 +1521,4 @@ export default function App() {
     </div>
   );
 }
+
