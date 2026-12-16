@@ -17,10 +17,12 @@ _estado_autodj = {
     "tipo": "piloto",
     "mic_ao_vivo": False,
     "ultimo_pacote_mic": 0.0,
+    "pausado": False,
+    "pular_faixa": False,
+    "volume_fundo_mic": 0.15,
 }
 
-# Fila circular de chunks de áudio enviados pelo microfone do estúdio
-_fila_mic: collections.deque[bytes] = collections.deque(maxlen=250)
+_fila_mic: collections.deque[bytes] = collections.deque(maxlen=80)
 
 def _limpar_nome(stem: str) -> str:
     return stem.replace("_", " ").replace("-", " • ").strip()
@@ -38,14 +40,33 @@ def injetar_audio_microfone(chunk: bytes):
     _fila_mic.append(chunk)
 
 def microfone_esta_ativo() -> bool:
-    if _estado_autodj["mic_ao_vivo"] and (time.time() - _estado_autodj["ultimo_pacote_mic"] > 4.0):
+    if _estado_autodj["mic_ao_vivo"] and (time.time() - _estado_autodj["ultimo_pacote_mic"] > 3.0):
         _estado_autodj["mic_ao_vivo"] = False
         _fila_mic.clear()
     return _estado_autodj["mic_ao_vivo"]
 
+def comando_autodj(acao: str, valor: float | None = None) -> dict:
+    if acao == "pular":
+        _estado_autodj["pular_faixa"] = True
+    elif acao == "pausar":
+        _estado_autodj["pausado"] = True
+    elif acao == "retomar":
+        _estado_autodj["pausado"] = False
+    elif acao == "volume_fundo" and valor is not None:
+        _estado_autodj["volume_fundo_mic"] = max(0.0, min(1.0, valor))
+    return obter_estado_mesa()
+
+def obter_estado_mesa() -> dict:
+    return {
+        "faixa_atual": obter_faixa_atual(),
+        "mic_ao_vivo": microfone_esta_ativo(),
+        "pausado": _estado_autodj["pausado"],
+        "volume_fundo_mic": _estado_autodj["volume_fundo_mic"],
+    }
+
 def _gerar_sinal_piloto_wav() -> bytes:
     sample_rate = 22050
-    duracao = 4
+    duracao = 2
     n_samples = sample_rate * duracao
     buf = io.BytesIO()
 
@@ -72,19 +93,33 @@ def _gerar_sinal_piloto_wav() -> bytes:
 def _transmitir_arquivo(caminho: Path, label: str, tipo: str) -> Iterator[bytes]:
     _estado_autodj["faixa_atual"] = label
     _estado_autodj["tipo"] = tipo
+    _estado_autodj["pular_faixa"] = False
+
+    # Blocos menores (4096 bytes) a cada ~0.16s evitam encher o buffer do navegador
+    chunk_size = 4096
+    intervalo = 0.16
+
     with open(caminho, "rb") as f:
         while True:
-            # Se o locutor abriu o microfone, escoa os pacotes de voz ao vivo primeiro
+            if _estado_autodj["pular_faixa"]:
+                _estado_autodj["pular_faixa"] = False
+                break
+
             if microfone_esta_ativo():
                 while _fila_mic:
                     yield _fila_mic.popleft()
-                time.sleep(0.05)
+                time.sleep(0.04)
                 continue
 
-            chunk = f.read(16384)
+            if _estado_autodj["pausado"]:
+                time.sleep(0.15)
+                continue
+
+            chunk = f.read(chunk_size)
             if not chunk:
                 break
             yield chunk
+            time.sleep(intervalo)
 
 def stream_audio_generator() -> Iterator[bytes]:
     contador_musicas = 0
@@ -92,7 +127,7 @@ def stream_audio_generator() -> Iterator[bytes]:
         if microfone_esta_ativo():
             while _fila_mic:
                 yield _fila_mic.popleft()
-            time.sleep(0.05)
+            time.sleep(0.04)
             continue
 
         musicas = list(MUSICAS_DIR.glob("*.mp3")) if MUSICAS_DIR.exists() else []
@@ -115,8 +150,11 @@ def stream_audio_generator() -> Iterator[bytes]:
             _estado_autodj["faixa_atual"] = "Sinal Piloto Digital HD • Adicione MP3 em streaming/musicas"
             _estado_autodj["tipo"] = "piloto"
             yield _gerar_sinal_piloto_wav()
+            time.sleep(1.8)
 
 def obter_faixa_atual() -> str:
     if microfone_esta_ativo():
         return "🎙️ LOCUTOR AO VIVO NO ESTÚDIO"
+    if _estado_autodj["pausado"]:
+        return f"⏸️ Pausado • {_estado_autodj['faixa_atual']}"
     return _estado_autodj["faixa_atual"]

@@ -4,7 +4,7 @@ import {
   Play, Pause, Volume2, VolumeX, Video, Headphones,
   Sun, Wind, Waves, Navigation, Send, MapPin, Newspaper,
   Sparkles, Megaphone, Signal, Sliders, Lock, Trash2, CheckCircle2,
-  ArrowLeft, Clock, BarChart3, Mic, MicOff
+  ArrowLeft, Clock, BarChart3, Mic, MicOff, SkipForward
 } from 'lucide-react';
 
 export default function App() {
@@ -115,13 +115,31 @@ export default function App() {
 
   useEffect(() => {
     carregarDados();
-    const timer = setInterval(carregarDados, 10000);
+    const timer = setInterval(carregarDados, 6000);
     return () => clearInterval(timer);
   }, []);
 
   useEffect(() => {
     carregarNoticias(bairroFiltro);
   }, [bairroFiltro]);
+
+  const enviarComandoAutoDj = async (acao, valor = null) => {
+    const res = await fetch('/api/autodj/comando', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Studio-Pin': pin,
+      },
+      body: JSON.stringify({ acao, valor }),
+    });
+    if (res.ok) {
+      carregarDados();
+      if (acao === 'pular' && isPlaying && audioRef.current) {
+        audioRef.current.src = `${status?.stream_audio_url || '/api/stream-piloto'}?t=${Date.now()}`;
+        audioRef.current.play().catch(() => {});
+      }
+    }
+  };
 
   // Controle do Microfone Ao Vivo
   const iniciarMicrofone = async () => {
@@ -174,8 +192,9 @@ export default function App() {
               ws.send(ev.data);
             }
           };
-          recorder.start(250);
+          recorder.start(150);
           setMicAtivo(true);
+          carregarDados();
         } catch (err) {
           setErroMic(`Erro no gravador do navegador: ${err.message}`);
           pararMicrofone();
@@ -213,13 +232,13 @@ export default function App() {
     setMicAtivo(false);
     setNivelMic(0);
     if (!manterErro) setErroMic('');
+    carregarDados();
   };
 
   useEffect(() => {
     return () => pararMicrofone();
   }, []);
 
-  // Inicializa player HLS quando a Câmera do Estúdio é ativada
   useEffect(() => {
     if (modoEstudio !== 'camera' || !videoRef.current || !status?.stream_video_hls) return;
 
@@ -251,12 +270,18 @@ export default function App() {
     };
   }, [modoEstudio, status?.stream_video_hls]);
 
+  // Sempre reconecta ao stream ao vivo sem usar buffer antigo quando dá Play
   const togglePlay = () => {
     if (!audioRef.current) return;
     if (isPlaying) {
       audioRef.current.pause();
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
       setIsPlaying(false);
     } else {
+      const baseUrl = status?.stream_audio_url || '/api/stream-piloto';
+      audioRef.current.src = `${baseUrl}?t=${Date.now()}`;
+      audioRef.current.volume = volume;
       audioRef.current.play().catch(() => {});
       setIsPlaying(true);
     }
@@ -412,10 +437,11 @@ export default function App() {
 
   const totalVotos = enquete ? (enquete.votos_a + enquete.votos_b + enquete.votos_c) : 0;
   const pct = (v) => (totalVotos > 0 ? Math.round((v / totalVotos) * 100) : 0);
+  const autoDjPausado = Boolean(status?.mesa?.pausado);
 
   return (
     <div className="min-h-screen bg-[#06131f] text-slate-100 pb-28">
-      <audio ref={audioRef} src={status?.stream_audio_url || ''} preload="none" />
+      <audio ref={audioRef} preload="none" />
 
       <header className="sticky top-0 z-30 bg-[#06131f]/90 backdrop-blur-md border-b border-sky-900/40">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
@@ -868,48 +894,77 @@ export default function App() {
                 </div>
               )}
 
-              <div className="p-6 rounded-3xl bg-gradient-to-r from-[#0b2238] to-[#112a45] border border-sky-700/60 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className={`w-3 h-3 rounded-full ${micAtivo ? 'bg-red-500 animate-ping' : 'bg-slate-600'}`} />
-                    <h2 className="text-lg font-bold text-white">Microfone do Locutor (Entrar Ao Vivo)</h2>
+              {/* Mesa de Som: AutoDJ + Microfone Ao Vivo */}
+              <div className="p-6 rounded-3xl bg-gradient-to-r from-[#0b2238] to-[#112a45] border border-sky-700/60 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-sky-800/50">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-sky-400">Deck Musical (AutoDJ)</span>
+                    <p className="text-base font-bold text-white mt-0.5">{status?.tocando_agora || 'Carregando faixa...'}</p>
                   </div>
-                  <p className="text-xs text-slate-300 mt-1">
-                    {micAtivo
-                      ? 'Você está NO AR agora! O AutoDJ pausou a música automaticamente.'
-                      : 'Clique ao lado para abrir seu microfone por cima da programação.'}
-                  </p>
-                  {erroMic && <p className="text-xs text-red-400 mt-1">{erroMic}</p>}
 
-                  <div className="mt-3 w-64 h-2.5 rounded-full bg-slate-950 overflow-hidden border border-sky-800/60">
-                    <div
-                      className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-75"
-                      style={{ width: `${nivelMic}%` }}
-                    />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => enviarComandoAutoDj(autoDjPausado ? 'retomar' : 'pausar')}
+                      className="px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-900 text-sky-300 border border-sky-700/50 text-xs font-bold flex items-center gap-1.5 transition"
+                    >
+                      {autoDjPausado ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                      {autoDjPausado ? 'Retomar Música' : 'Pausar Música'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => enviarComandoAutoDj('pular')}
+                      className="px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-900 text-amber-300 border border-amber-500/40 text-xs font-bold flex items-center gap-1.5 transition"
+                    >
+                      <SkipForward className="w-4 h-4" />
+                      Próxima Faixa
+                    </button>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={micAtivo ? () => pararMicrofone(false) : iniciarMicrofone}
-                  className={`px-5 py-3 rounded-2xl font-bold text-sm flex items-center gap-2 shadow-lg transition shrink-0 ${
-                    micAtivo
-                      ? 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/30'
-                      : 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-emerald-400/20'
-                  }`}
-                >
-                  {micAtivo ? (
-                    <>
-                      <MicOff className="w-5 h-5" />
-                      Fechar Microfone
-                    </>
-                  ) : (
-                    <>
-                      <Mic className="w-5 h-5" />
-                      Abrir Microfone Ao Vivo
-                    </>
-                  )}
-                </button>
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className={`w-3 h-3 rounded-full ${micAtivo ? 'bg-red-500 animate-ping' : 'bg-slate-600'}`} />
+                      <h2 className="text-lg font-bold text-white">Microfone do Locutor (Entrar Ao Vivo)</h2>
+                    </div>
+                    <p className="text-xs text-slate-300 mt-1">
+                      {micAtivo
+                        ? 'Você está NO AR agora! O AutoDJ cedeu o canal automaticamente.'
+                        : 'Clique ao lado para abrir seu microfone por cima da programação.'}
+                    </p>
+                    {erroMic && <p className="text-xs text-red-400 mt-1">{erroMic}</p>}
+
+                    <div className="mt-3 w-64 h-2.5 rounded-full bg-slate-950 overflow-hidden border border-sky-800/60">
+                      <div
+                        className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-75"
+                        style={{ width: `${nivelMic}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={micAtivo ? () => pararMicrofone(false) : iniciarMicrofone}
+                    className={`px-5 py-3 rounded-2xl font-bold text-sm flex items-center gap-2 shadow-lg transition shrink-0 ${
+                      micAtivo
+                        ? 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/30'
+                        : 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-emerald-400/20'
+                    }`}
+                  >
+                    {micAtivo ? (
+                      <>
+                        <MicOff className="w-5 h-5" />
+                        Fechar Microfone
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="w-5 h-5" />
+                        Abrir Microfone Ao Vivo
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               <form onSubmit={salvarStatusNoAr} className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-4">

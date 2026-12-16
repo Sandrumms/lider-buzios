@@ -14,6 +14,8 @@ from app.services.autodj import (
     injetar_audio_microfone,
     ativar_microfone,
     microfone_esta_ativo,
+    comando_autodj,
+    obter_estado_mesa,
 )
 
 STUDIO_PIN = os.getenv("STUDIO_PIN", "buzios2026")
@@ -28,7 +30,7 @@ async def lifespan(app: FastAPI):
         )
     yield
 
-app = FastAPI(title="Rádio Líder Búzios API", version="1.3.0", lifespan=lifespan)
+app = FastAPI(title="Rádio Líder Búzios API", version="1.4.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -66,13 +68,30 @@ class EnqueteUpdateIn(BaseModel):
     opcao_b: str
     opcao_c: str
 
+class AutoDjComandoIn(BaseModel):
+    acao: str
+    valor: float | None = None
+
 def _verificar_pin(x_studio_pin: str | None):
     if x_studio_pin != STUDIO_PIN:
         raise HTTPException(status_code=401, detail="PIN do estúdio inválido")
 
 @app.get("/api/stream-piloto")
 def stream_piloto():
-    return StreamingResponse(stream_audio_generator(), media_type="audio/mpeg")
+    return StreamingResponse(
+        stream_audio_generator(),
+        media_type="audio/mpeg",
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
+
+@app.post("/api/autodj/comando")
+def post_comando_autodj(payload: AutoDjComandoIn, x_studio_pin: str | None = Header(default=None)):
+    _verificar_pin(x_studio_pin)
+    return comando_autodj(payload.acao, payload.valor)
 
 @app.websocket("/ws/microfone")
 async def websocket_microfone(websocket: WebSocket, pin: str = ""):
@@ -98,12 +117,13 @@ def get_radio_status():
         data["emissora"] = "Rádio Líder Búzios"
         data["no_ar"] = bool(data["no_ar"])
         data["estudio_cam_ativa"] = bool(data["estudio_cam_ativa"])
-        data["mic_ao_vivo"] = microfone_esta_ativo()
+        data["mesa"] = obter_estado_mesa()
         if (
             microfone_esta_ativo()
             or data["tocando_agora"].startswith("Rádio Líder Búzios")
             or data["tocando_agora"].startswith("AutoDJ")
             or data["tocando_agora"].startswith("Sinal Piloto")
+            or data["tocando_agora"].startswith("⏸️")
         ):
             data["tocando_agora"] = obter_faixa_atual()
         return data
