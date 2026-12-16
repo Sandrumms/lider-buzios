@@ -1,122 +1,830 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+﻿import { useState, useEffect, useRef } from 'react';
+import Hls from 'hls.js';
+import {
+  Radio, Play, Pause, Volume2, VolumeX, Video, Headphones,
+  Sun, Wind, Waves, Navigation, Send, MapPin, Newspaper,
+  Sparkles, Megaphone, Signal, Sliders, Lock, Trash2, CheckCircle2, ArrowLeft
+} from 'lucide-react';
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  const [rota, setRota] = useState(() =>
+    window.location.pathname === '/estudio' ? 'estudio' : 'portal'
+  );
+
+  const [status, setStatus] = useState(null);
+  const [buzios, setBuzios] = useState(null);
+  const [noticias, setNoticias] = useState([]);
+  const [recados, setRecados] = useState([]);
+  const [bairroFiltro, setBairroFiltro] = useState('Todos');
+
+  // Controles do Player e Estúdio
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(0.85);
+  const [modoEstudio, setModoEstudio] = useState('audio');
+  const [videoOnline, setVideoOnline] = useState(false);
+  const audioRef = useRef(null);
+  const videoRef = useRef(null);
+
+  // Mural do Ouvinte
+  const [nome, setNome] = useState('');
+  const [bairro, setBairro] = useState('Tucuns');
+  const [mensagem, setMensagem] = useState('');
+  const [enviando, setEnviando] = useState(false);
+
+  // Mesa do Locutor (/estudio)
+  const [pin, setPin] = useState(() => sessionStorage.getItem('studio_pin') || '');
+  const [autenticado, setAutenticado] = useState(() => Boolean(sessionStorage.getItem('studio_pin')));
+  const [erroPin, setErroPin] = useState('');
+  const [feedbackMesa, setFeedbackMesa] = useState('');
+
+  const [formStatus, setFormStatus] = useState({
+    programa_atual: '',
+    locutor: '',
+    tocando_agora: '',
+    frequencia: '',
+    estudio_cam_ativa: true,
+    portico: 'Livre',
+    estrada_usina: 'Moderado',
+    centro: 'Fluindo bem',
+  });
+
+  const [novaNoticia, setNovaNoticia] = useState({
+    bairro: 'Tucuns',
+    titulo: '',
+    resumo: '',
+  });
+
+  const navegar = (destino) => {
+    setRota(destino);
+    window.history.pushState({}, '', destino === 'estudio' ? '/estudio' : '/');
+  };
+
+  const carregarDados = () => {
+    fetch('/api/status')
+      .then((r) => r.json())
+      .then((data) => {
+        setStatus(data);
+        setFormStatus((prev) =>
+          prev.programa_atual
+            ? prev
+            : {
+                programa_atual: data.programa_atual,
+                locutor: data.locutor,
+                tocando_agora: data.tocando_agora,
+                frequencia: data.frequencia,
+                estudio_cam_ativa: data.estudio_cam_ativa,
+                portico: data.portico || 'Livre',
+                estrada_usina: data.estrada_usina || 'Moderado',
+                centro: data.centro || 'Fluindo bem',
+              }
+        );
+      })
+      .catch(() => {});
+
+    fetch('/api/buzios-agora').then((r) => r.json()).then(setBuzios).catch(() => {});
+    fetch('/api/recados').then((r) => r.json()).then(setRecados).catch(() => {});
+  };
+
+  const carregarNoticias = (filtro = bairroFiltro) => {
+    const query = filtro === 'Todos' ? '' : ?bairro=;
+    fetch(/api/noticias).then((r) => r.json()).then(setNoticias).catch(() => {});
+  };
+
+  useEffect(() => {
+    carregarDados();
+    const timer = setInterval(carregarDados, 15000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    carregarNoticias(bairroFiltro);
+  }, [bairroFiltro]);
+
+  // Inicializa player HLS quando a Câmera do Estúdio é ativada
+  useEffect(() => {
+    if (modoEstudio !== 'camera' || !videoRef.current || !status?.stream_video_hls) return;
+
+    const video = videoRef.current;
+    const hlsUrl = status.stream_video_hls;
+    let hls;
+
+    if (Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+      hls.loadSource(hlsUrl);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        setVideoOnline(true);
+        video.play().catch(() => {});
+      });
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (data.fatal) setVideoOnline(false);
+      });
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = hlsUrl;
+      video.addEventListener('loadedmetadata', () => {
+        setVideoOnline(true);
+        video.play().catch(() => {});
+      });
+    }
+
+    return () => {
+      if (hls) hls.destroy();
+    };
+  }, [modoEstudio, status?.stream_video_hls]);
+
+  const togglePlay = () => {
+    if (!audioRef.current) return;
+    if (isPlaying) {
+      audioRef.current.pause();
+      setIsPlaying(false);
+    } else {
+      audioRef.current.play().catch(() => {});
+      setIsPlaying(true);
+    }
+  };
+
+  const handleVolumeChange = (e) => {
+    const val = parseFloat(e.target.value);
+    setVolume(val);
+    if (audioRef.current) {
+      audioRef.current.volume = val;
+      audioRef.current.muted = val === 0;
+    }
+    setIsMuted(val === 0);
+  };
+
+  const toggleMute = () => {
+    if (!audioRef.current) return;
+    audioRef.current.muted = !isMuted;
+    setIsMuted(!isMuted);
+  };
+
+  const handleEnviarRecado = async (e) => {
+    e.preventDefault();
+    if (!nome.trim() || !mensagem.trim()) return;
+    setEnviando(true);
+    try {
+      const res = await fetch('/api/recados', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome, bairro, mensagem }),
+      });
+      if (res.ok) {
+        const novo = await res.json();
+        setRecados((prev) => [novo, ...prev]);
+        setMensagem('');
+      }
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  // Ações da Mesa do Locutor
+  const entrarMesa = (e) => {
+    e.preventDefault();
+    if (!pin.trim()) return;
+    sessionStorage.setItem('studio_pin', pin.trim());
+    setAutenticado(true);
+    setErroPin('');
+  };
+
+  const salvarStatusNoAr = async (e) => {
+    e.preventDefault();
+    setFeedbackMesa('');
+    const res = await fetch('/api/status', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Studio-Pin': pin,
+      },
+      body: JSON.stringify(formStatus),
+    });
+
+    if (res.status === 401) {
+      setErroPin('PIN inválido. Verifique a senha do estúdio.');
+      setAutenticado(false);
+      sessionStorage.removeItem('studio_pin');
+      return;
+    }
+
+    if (res.ok) {
+      const atualizado = await res.json();
+      setStatus(atualizado);
+      setFeedbackMesa('No ar atualizado com sucesso!');
+      setTimeout(() => setFeedbackMesa(''), 3000);
+    }
+  };
+
+  const publicarNoticia = async (e) => {
+    e.preventDefault();
+    if (!novaNoticia.titulo.trim() || !novaNoticia.resumo.trim()) return;
+    const res = await fetch('/api/noticias', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Studio-Pin': pin,
+      },
+      body: JSON.stringify(novaNoticia),
+    });
+    if (res.ok) {
+      setNovaNoticia({ bairro: 'Tucuns', titulo: '', resumo: '' });
+      carregarNoticias('Todos');
+      setFeedbackMesa('Notícia publicada no portal!');
+      setTimeout(() => setFeedbackMesa(''), 3000);
+    }
+  };
+
+  const apagarNoticia = async (id) => {
+    await fetch(/api/noticias/, {
+      method: 'DELETE',
+      headers: { 'X-Studio-Pin': pin },
+    });
+    carregarNoticias(bairroFiltro);
+  };
+
+  const apagarRecado = async (id) => {
+    await fetch(/api/recados/, {
+      method: 'DELETE',
+      headers: { 'X-Studio-Pin': pin },
+    });
+    setRecados((prev) => prev.filter((r) => r.id !== id));
+  };
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="min-h-screen bg-[#06131f] text-slate-100 pb-28">
+      <audio ref={audioRef} src={status?.stream_audio_url || ''} preload="none" />
 
-      <div className="ticks"></div>
+      {/* Cabeçalho */}
+      <header className="sticky top-0 z-30 bg-[#06131f]/90 backdrop-blur-md border-b border-sky-900/40">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+          <button
+            onClick={() => navegar('portal')}
+            className="flex items-center gap-3 text-left"
+          >
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-400 to-amber-400 flex items-center justify-center shadow-lg shadow-sky-500/20">
+              <Radio className="w-6 h-6 text-slate-950" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="font-extrabold text-lg sm:text-xl tracking-tight text-white">
+                  Rádio Líder <span className="text-amber-400">Búzios</span>
+                </h1>
+                <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  NO AR
+                </span>
+              </div>
+              <p className="text-xs text-sky-300/80 flex items-center gap-1">
+                <Signal className="w-3.5 h-3.5 text-amber-400" />
+                {status?.frequencia || 'DIGITAL HD • EM BREVE FM'}
+              </p>
+            </div>
+          </button>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+          <div className="flex items-center gap-3 sm:gap-5">
+            {rota === 'portal' ? (
+              <>
+                <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
+                  <a href="#estudio" className="hover:text-amber-400 transition">Estúdio Ao Vivo</a>
+                  <a href="#buzios-agora" className="hover:text-amber-400 transition">Búzios Agora</a>
+                  <a href="#noticias" className="hover:text-amber-400 transition">Notícias</a>
+                  <a href="#mural" className="hover:text-amber-400 transition">Mural</a>
+                </nav>
+                <button
+                  onClick={() => navegar('estudio')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 text-xs sm:text-sm font-semibold transition"
+                >
+                  <Sliders className="w-4 h-4" />
+                  Mesa Estúdio
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => navegar('portal')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold hover:bg-amber-300 transition"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Voltar ao Portal
+              </button>
+            )}
+          </div>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      </header>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      {/* ROTA 1: PORTAL PÚBLICO */}
+      {rota === 'portal' && (
+        <main className="max-w-7xl mx-auto px-4 pt-6 space-y-8">
+          <section id="estudio" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-8 rounded-3xl bg-gradient-to-br from-[#0b2238] via-[#091b2d] to-[#06131f] border border-sky-800/50 p-5 sm:p-7 shadow-xl flex flex-col justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {status?.programa_atual || 'Manhã Líder Búzios'}
+                  </span>
+                  <h2 className="text-2xl sm:text-3xl font-bold text-white mt-1">
+                    {status?.locutor || 'Estúdio 1 - Ao Vivo'}
+                  </h2>
+                </div>
+
+                <div className="inline-flex rounded-xl bg-slate-950/70 p-1 border border-sky-800/50">
+                  <button
+                    onClick={() => setModoEstudio('audio')}
+                    className={lex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition }
+                  >
+                    <Headphones className="w-3.5 h-3.5" />
+                    Só Áudio
+                  </button>
+                  <button
+                    onClick={() => setModoEstudio('camera')}
+                    className={lex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition }
+                  >
+                    <Video className="w-3.5 h-3.5" />
+                    Câmera Estúdio
+                  </button>
+                </div>
+              </div>
+
+              {modoEstudio === 'camera' ? (
+                <div className="relative aspect-video rounded-2xl bg-slate-950 border border-sky-800/60 overflow-hidden flex flex-col items-center justify-center text-center">
+                  <div className="absolute top-3 left-3 z-10 flex items-center gap-2 bg-red-600/90 text-white text-[11px] font-bold px-2.5 py-1 rounded-md">
+                    <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+                    ESTÚDIO CAM 01
+                  </div>
+
+                  <video
+                    ref={videoRef}
+                    controls
+                    playsInline
+                    muted
+                    className={w-full h-full object-cover }
+                  />
+
+                  {!videoOnline && (
+                    <div className="p-6 flex flex-col items-center">
+                      <Video className="w-12 h-12 text-sky-400 mb-3 opacity-80" />
+                      <p className="font-semibold text-white">Aguardando sinal de vídeo do OBS Studio</p>
+                      <p className="text-xs text-slate-400 max-w-md mt-1">
+                        Endpoint configurado: {status?.stream_video_hls || 'http://localhost:8888/estudio/index.m3u8'}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-slate-950/60 border border-sky-800/40 p-6 flex flex-col sm:flex-row items-center justify-between gap-6">
+                  <div className="flex items-center gap-4">
+                    <button
+                      onClick={togglePlay}
+                      className="w-16 h-16 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-400/20 transition shrink-0"
+                    >
+                      {isPlaying ? <Pause className="w-8 h-8 fill-current" /> : <Play className="w-8 h-8 fill-current ml-1" />}
+                    </button>
+                    <div>
+                      <p className="text-xs uppercase tracking-wider text-sky-400 font-semibold">Tocando Agora</p>
+                      <p className="text-lg sm:text-xl font-bold text-white mt-0.5">
+                        {status?.tocando_agora || 'Rádio Líder Búzios - O Som da Península'}
+                      </p>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Transmissão Digital HD • Antena FM em implantação no Morro de Tucuns
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Painel Búzios Agora */}
+            <div id="buzios-agora" className="lg:col-span-4 rounded-3xl bg-[#0b2238]/90 border border-sky-800/50 p-5 sm:p-6 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-amber-400" />
+                    Búzios Agora
+                  </span>
+                  <span className="text-[11px] text-emerald-400 font-medium">
+                    {buzios?.fonte || 'Ao Vivo'}
+                  </span>
+                </div>
+
+                <div className="mt-4 flex items-end justify-between">
+                  <div>
+                    <div className="text-4xl font-extrabold text-white">
+                      {buzios?.temperatura_c ?? 27}°C
+                    </div>
+                    <p className="text-sm text-sky-200 mt-1">{buzios?.condicao || 'Carregando...'}</p>
+                  </div>
+                  <Sun className="w-12 h-12 text-amber-400" />
+                </div>
+
+                <div className="mt-5 space-y-2.5 text-sm">
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/50">
+                    <span className="flex items-center gap-2 text-slate-300"><Wind className="w-4 h-4 text-sky-400" /> Vento</span>
+                    <span className="font-semibold text-white">{buzios?.vento || '--'}</span>
+                  </div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/50">
+                    <span className="flex items-center gap-2 text-slate-300"><Waves className="w-4 h-4 text-sky-400" /> Mar</span>
+                    <span className="font-semibold text-white text-right text-xs sm:text-sm">{buzios?.mare || '--'}</span>
+                  </div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/50">
+                    <span className="flex items-center gap-2 text-slate-300"><Waves className="w-4 h-4 text-amber-400" /> Ondas Tucuns</span>
+                    <span className="font-semibold text-white text-xs sm:text-sm">{buzios?.ondas_tucuns || '--'}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-sky-800/40">
+                <p className="text-xs font-semibold text-slate-400 flex items-center gap-1.5 mb-2">
+                  <Navigation className="w-3.5 h-3.5 text-emerald-400" /> Trânsito na Península
+                </p>
+                <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="p-2 rounded-lg bg-slate-950/60">
+                    <div className="text-slate-400">Pórtico</div>
+                    <div className="font-bold text-emerald-400 mt-0.5">{buzios?.transito?.portico || 'Livre'}</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-slate-950/60">
+                    <div className="text-slate-400">Usina</div>
+                    <div className="font-bold text-amber-300 mt-0.5">{buzios?.transito?.estrada_usina || 'Moderado'}</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-slate-950/60">
+                    <div className="text-slate-400">Centro</div>
+                    <div className="font-bold text-emerald-400 mt-0.5">{buzios?.transito?.centro || 'Livre'}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Notícias + Mural */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div id="noticias" className="lg:col-span-7 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                  <Newspaper className="w-5 h-5 text-amber-400" />
+                  Notícias de Búzios
+                </h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {['Todos', 'Tucuns', 'Centro', 'Geribá', 'Manguinhos', 'Rasa'].map((b) => (
+                    <button
+                      key={b}
+                      onClick={() => setBairroFiltro(b)}
+                      className={px-3 py-1 rounded-full text-xs font-semibold transition }
+                    >
+                      {b}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {noticias.map((item) => (
+                  <article
+                    key={item.id}
+                    className="p-5 rounded-2xl bg-[#0b2238]/70 border border-sky-800/40 hover:border-sky-500/50 transition"
+                  >
+                    <div className="flex items-center justify-between text-xs mb-2">
+                      <span className="px-2.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 font-semibold">
+                        {item.bairro}
+                      </span>
+                      <span className="text-slate-400">{item.publicado_em}</span>
+                    </div>
+                    <h4 className="font-bold text-base sm:text-lg text-white">{item.titulo}</h4>
+                    <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">{item.resumo}</p>
+                  </article>
+                ))}
+              </div>
+            </div>
+
+            <div id="mural" className="lg:col-span-5 space-y-6">
+              <div className="p-5 sm:p-6 rounded-3xl bg-[#0b2238]/80 border border-sky-800/50">
+                <h3 className="text-lg font-bold text-white mb-1">Mural Ao Vivo no Estúdio</h3>
+                <p className="text-xs text-slate-400 mb-4">Mande seu alô ou peça sua música direto para o locutor.</p>
+
+                <form onSubmit={handleEnviarRecado} className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      placeholder="Seu nome"
+                      value={nome}
+                      onChange={(e) => setNome(e.target.value)}
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950/80 border border-sky-800/60 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                      required
+                    />
+                    <select
+                      value={bairro}
+                      onChange={(e) => setBairro(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-sky-800/60 text-sm text-white focus:outline-none focus:border-amber-400"
+                    >
+                      <option value="Tucuns">Tucuns</option>
+                      <option value="Geribá">Geribá</option>
+                      <option value="Centro">Centro</option>
+                      <option value="Manguinhos">Manguinhos</option>
+                      <option value="Cem Braças">Cem Braças</option>
+                      <option value="Rasa">Rasa</option>
+                      <option value="Visitante">Visitante / Turista</option>
+                    </select>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Escreva seu recado..."
+                      value={mensagem}
+                      onChange={(e) => setMensagem(e.target.value)}
+                      className="flex-1 px-3.5 py-2 rounded-xl bg-slate-950/80 border border-sky-800/60 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                      required
+                    />
+                    <button
+                      type="submit"
+                      disabled={enviando}
+                      className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm flex items-center gap-1.5 transition shrink-0"
+                    >
+                      <Send className="w-4 h-4" />
+                      Enviar
+                    </button>
+                  </div>
+                </form>
+
+                <div className="mt-4 space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                  {recados.map((r) => (
+                    <div key={r.id} className="p-3 rounded-xl bg-slate-950/60 border border-sky-900/40 text-sm">
+                      <div className="flex items-center justify-between text-xs mb-1">
+                        <span className="font-bold text-amber-300">{r.nome} • {r.bairro}</span>
+                        <span className="text-slate-500">{r.hora}</span>
+                      </div>
+                      <p className="text-slate-200 text-xs sm:text-sm">{r.mensagem}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div id="comercial" className="p-5 rounded-3xl bg-gradient-to-r from-amber-500/15 to-sky-500/15 border border-amber-400/30">
+                <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">
+                  <Megaphone className="w-4 h-4" />
+                  Espaço Comercial & Parceiros Locais
+                </div>
+                <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
+                  Divulgue sua empresa na programação ao vivo e no portal digital da Rádio Líder Búzios com spots nos programas e destaque no guia comercial.
+                </p>
+              </div>
+            </div>
+          </section>
+        </main>
+      )}
+
+      {/* ROTA 2: MESA DE CONTROLE DO ESTÚDIO */}
+      {rota === 'estudio' && (
+        <main className="max-w-5xl mx-auto px-4 pt-8 space-y-6">
+          {!autenticado ? (
+            <div className="max-w-md mx-auto p-6 rounded-3xl bg-[#0b2238] border border-sky-800/60 shadow-xl">
+              <div className="w-12 h-12 rounded-2xl bg-amber-400/15 text-amber-400 flex items-center justify-center mb-4">
+                <Lock className="w-6 h-6" />
+              </div>
+              <h2 className="text-xl font-bold text-white">Acesso à Mesa do Estúdio</h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Digite o PIN de operação da Rádio Líder Búzios (padrão inicial: <code className="text-amber-300">buzios2026</code>).
+              </p>
+              {erroPin && <p className="text-xs text-red-400 mt-2">{erroPin}</p>}
+              <form onSubmit={entrarMesa} className="mt-4 space-y-3">
+                <input
+                  type="password"
+                  placeholder="PIN do Estúdio"
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-sky-800 text-white focus:outline-none focus:border-amber-400"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition"
+                >
+                  Entrar na Mesa
+                </button>
+              </form>
+            </div>
+          ) : (
+            <>
+              {feedbackMesa && (
+                <div className="p-3.5 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 text-sm font-semibold flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                  {feedbackMesa}
+                </div>
+              )}
+
+              {/* Controle No Ar + Trânsito */}
+              <form onSubmit={salvarStatusNoAr} className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-4">
+                <h2 className="text-lg font-bold text-white">Controle do Ar & Boletim de Trânsito</h2>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Programa Atual</label>
+                    <input
+                      type="text"
+                      value={formStatus.programa_atual}
+                      onChange={(e) => setFormStatus({ ...formStatus, programa_atual: e.target.value })}
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Locutor / Estúdio</label>
+                    <input
+                      type="text"
+                      value={formStatus.locutor}
+                      onChange={(e) => setFormStatus({ ...formStatus, locutor: e.target.value })}
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Frase / Música Tocando Agora</label>
+                    <input
+                      type="text"
+                      value={formStatus.tocando_agora}
+                      onChange={(e) => setFormStatus({ ...formStatus, tocando_agora: e.target.value })}
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Identificação de Frequência</label>
+                    <input
+                      type="text"
+                      value={formStatus.frequencia}
+                      onChange={(e) => setFormStatus({ ...formStatus, frequencia: e.target.value })}
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3 pt-2">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Trânsito Pórtico</label>
+                    <select
+                      value={formStatus.portico}
+                      onChange={(e) => setFormStatus({ ...formStatus, portico: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                    >
+                      <option value="Livre">Livre</option>
+                      <option value="Moderado">Moderado</option>
+                      <option value="Intenso">Intenso</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Estrada da Usina</label>
+                    <select
+                      value={formStatus.estrada_usina}
+                      onChange={(e) => setFormStatus({ ...formStatus, estrada_usina: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                    >
+                      <option value="Livre">Livre</option>
+                      <option value="Moderado">Moderado</option>
+                      <option value="Intenso">Intenso</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Centro / Orla</label>
+                    <select
+                      value={formStatus.centro}
+                      onChange={(e) => setFormStatus({ ...formStatus, centro: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                    >
+                      <option value="Livre">Livre</option>
+                      <option value="Moderado">Moderado</option>
+                      <option value="Intenso">Intenso</option>
+                    </select>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition"
+                >
+                  Atualizar Sinal No Ar
+                </button>
+              </form>
+
+              {/* Publicar Notícia + Moderar Mural */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <form onSubmit={publicarNoticia} className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-3">
+                  <h3 className="text-base font-bold text-white">Publicar Notícia Rápida</h3>
+                  <select
+                    value={novaNoticia.bairro}
+                    onChange={(e) => setNovaNoticia({ ...novaNoticia, bairro: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                  >
+                    <option value="Tucuns">Tucuns</option>
+                    <option value="Centro">Centro</option>
+                    <option value="Geribá">Geribá</option>
+                    <option value="Manguinhos">Manguinhos</option>
+                    <option value="Cem Braças">Cem Braças</option>
+                    <option value="Rasa">Rasa</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Manchete da notícia"
+                    value={novaNoticia.titulo}
+                    onChange={(e) => setNovaNoticia({ ...novaNoticia, titulo: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                    required
+                  />
+                  <textarea
+                    rows="3"
+                    placeholder="Resumo direto da notícia..."
+                    value={novaNoticia.resumo}
+                    onChange={(e) => setNovaNoticia({ ...novaNoticia, resumo: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm transition"
+                  >
+                    Publicar no Portal
+                  </button>
+
+                  <div className="pt-3 border-t border-sky-800/40 space-y-2 max-h-48 overflow-y-auto">
+                    {noticias.map((n) => (
+                      <div key={n.id} className="flex items-center justify-between gap-2 text-xs p-2 rounded-lg bg-slate-950/60">
+                        <span className="truncate text-slate-200">[{n.bairro}] {n.titulo}</span>
+                        <button type="button" onClick={() => apagarNoticia(n.id)} className="text-red-400 hover:text-red-300 shrink-0">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </form>
+
+                <div className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-3">
+                  <h3 className="text-base font-bold text-white">Moderação do Mural ({recados.length})</h3>
+                  <div className="space-y-2 max-h-80 overflow-y-auto">
+                    {recados.map((r) => (
+                      <div key={r.id} className="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-slate-950/60 text-xs">
+                        <div>
+                          <span className="font-bold text-amber-300">{r.nome} ({r.bairro}): </span>
+                          <span className="text-slate-200">{r.mensagem}</span>
+                        </div>
+                        <button onClick={() => apagarRecado(r.id)} className="text-red-400 hover:text-red-300 shrink-0">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </main>
+      )}
+
+      {/* Player Persistente Fixo na Base */}
+      <footer className="fixed bottom-0 inset-x-0 z-40 bg-[#040d16]/95 backdrop-blur-lg border-t border-sky-800/60">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={togglePlay}
+              className="w-11 h-11 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center justify-center shrink-0 transition"
+              aria-label={isPlaying ? 'Pausar rádio' : 'Ouvir rádio ao vivo'}
+            >
+              {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                  {status?.programa_atual || 'Ao Vivo'}
+                </span>
+              </div>
+              <p className="text-sm font-semibold text-white truncate">
+                {status?.tocando_agora || 'Rádio Líder Búzios'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {rota === 'portal' && (
+              <button
+                onClick={() => setModoEstudio(modoEstudio === 'audio' ? 'camera' : 'audio')}
+                className="px-3 py-1.5 rounded-lg bg-sky-900/50 hover:bg-sky-800/70 text-xs font-semibold text-sky-200 border border-sky-700/50 transition"
+              >
+                {modoEstudio === 'audio' ? 'Ver Estúdio' : 'Modo Áudio'}
+              </button>
+            )}
+
+            <div className="hidden sm:flex items-center gap-2">
+              <button onClick={toggleMute} className="text-slate-300 hover:text-white">
+                {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+              </button>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={isMuted ? 0 : volume}
+                onChange={handleVolumeChange}
+                className="w-24 accent-amber-400 cursor-pointer"
+              />
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
 }
-
-export default App
