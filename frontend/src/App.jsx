@@ -441,7 +441,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#06131f] text-slate-100 pb-28">
-      <audio ref={audioRef} preload="none" />
+      <audio ref={audioRef} preload="none" onEnded={() => { fetch("/api/autodj/proxima", { method: "POST" }).then(() => { if (audioRef.current) { audioRef.current.src = `/api/stream-piloto?t=${Date.now()}`; audioRef.current.play().catch(() => {}); } carregarDados(); }); }} />
 
       <header className="sticky top-0 z-30 bg-[#06131f]/90 backdrop-blur-md border-b border-sky-900/40">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
@@ -1224,4 +1224,5 @@ export default function App() {
     </div>
   );
 }
+
 

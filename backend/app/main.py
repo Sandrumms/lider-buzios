@@ -2,14 +2,15 @@
 from datetime import datetime, timezone, timedelta
 from fastapi import FastAPI, HTTPException, Header, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 import os
 
 from app.database import get_conn, init_db
 from app.services.weather import obter_dados_buzios
 from app.services.autodj import (
-    stream_audio_generator,
+    obter_arquivo_atual,
+    avancar_faixa,
     obter_faixa_atual,
     injetar_audio_microfone,
     ativar_microfone,
@@ -25,12 +26,10 @@ TZ_BR = timezone(timedelta(hours=-3))
 async def lifespan(app: FastAPI):
     init_db()
     with get_conn() as conn:
-        conn.execute(
-            "UPDATE radio_status SET stream_audio_url = '/api/stream-piloto' WHERE id = 1 AND stream_audio_url LIKE 'http://localhost:8000%'"
-        )
+        conn.execute("UPDATE radio_status SET stream_audio_url = '/api/stream-piloto' WHERE id = 1")
     yield
 
-app = FastAPI(title="Rádio Líder Búzios API", version="1.4.0", lifespan=lifespan)
+app = FastAPI(title="Rádio Líder Búzios API", version="1.5.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -78,15 +77,15 @@ def _verificar_pin(x_studio_pin: str | None):
 
 @app.get("/api/stream-piloto")
 def stream_piloto():
-    return StreamingResponse(
-        stream_audio_generator(),
-        media_type="audio/mpeg",
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-            "Expires": "0",
-        },
-    )
+    arquivo = obter_arquivo_atual()
+    if not arquivo or not arquivo.exists():
+        raise HTTPException(status_code=404, detail="Nenhum arquivo MP3 encontrado em streaming/musicas")
+    return FileResponse(path=arquivo, media_type="audio/mpeg", filename=arquivo.name)
+
+@app.post("/api/autodj/proxima")
+def proxima_faixa_publica():
+    nova = avancar_faixa()
+    return {"faixa_atual": nova}
 
 @app.post("/api/autodj/comando")
 def post_comando_autodj(payload: AutoDjComandoIn, x_studio_pin: str | None = Header(default=None)):
@@ -102,11 +101,9 @@ async def websocket_microfone(websocket: WebSocket, pin: str = ""):
     ativar_microfone(True)
     try:
         while True:
-            data = await websocket.receive_bytes()
-            injetar_audio_microfone(data)
-    except WebSocketDisconnect:
-        ativar_microfone(False)
-    except Exception:
+            await websocket.receive_bytes()
+            injetar_audio_microfone(b"")
+    except (WebSocketDisconnect, Exception):
         ativar_microfone(False)
 
 @app.get("/api/status")
@@ -118,14 +115,7 @@ def get_radio_status():
         data["no_ar"] = bool(data["no_ar"])
         data["estudio_cam_ativa"] = bool(data["estudio_cam_ativa"])
         data["mesa"] = obter_estado_mesa()
-        if (
-            microfone_esta_ativo()
-            or data["tocando_agora"].startswith("Rádio Líder Búzios")
-            or data["tocando_agora"].startswith("AutoDJ")
-            or data["tocando_agora"].startswith("Sinal Piloto")
-            or data["tocando_agora"].startswith("⏸️")
-        ):
-            data["tocando_agora"] = obter_faixa_atual()
+        data["tocando_agora"] = obter_faixa_atual()
         return data
 
 @app.put("/api/status")
