@@ -136,7 +136,6 @@ export default function App() {
       });
       mediaStreamRef.current = stream;
 
-      // Medidor visual de nível de voz (VU)
       const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       const source = audioCtx.createMediaStreamSource(stream);
       const analyser = audioCtx.createAnalyser();
@@ -152,45 +151,68 @@ export default function App() {
       };
       atualizarVu();
 
-      // Abre WebSocket autenticado para enviar chunks de áudio ao servidor
       const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const wsHost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" ? "127.0.0.1:8080" : window.location.host; const ws = new WebSocket(`${proto}://${wsHost}/ws/microfone?pin=${encodeURIComponent(pin)}`);
+      const wsHost =
+        window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+          ? '127.0.0.1:8080'
+          : window.location.host;
+
+      const ws = new WebSocket(`${proto}://${wsHost}/ws/microfone?pin=${encodeURIComponent(pin)}`);
       wsMicRef.current = ws;
 
       ws.onopen = () => {
-        const recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
-        recorderRef.current = recorder;
-        recorder.ondataavailable = (ev) => {
-          if (ev.data.size > 0 && ws.readyState === WebSocket.OPEN) {
-            ws.send(ev.data);
-          }
-        };
-        recorder.start(250);
-        setMicAtivo(true);
+        try {
+          const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? 'audio/webm;codecs=opus'
+            : MediaRecorder.isTypeSupported('audio/webm')
+              ? 'audio/webm'
+              : '';
+          const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+          recorderRef.current = recorder;
+          recorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0 && ws.readyState === WebSocket.OPEN) {
+              ws.send(ev.data);
+            }
+          };
+          recorder.start(250);
+          setMicAtivo(true);
+        } catch (err) {
+          setErroMic(`Erro no gravador do navegador: ${err.message}`);
+          pararMicrofone();
+        }
+      };
+
+      ws.onclose = (ev) => {
+        if (ev.code === 1008) {
+          setErroMic('PIN recusado pelo servidor (1008). Saia e entre novamente na Mesa.');
+        } else if (!ev.wasClean) {
+          setErroMic(`Conexão encerrada (código ${ev.code}). Verifique se o backend na porta 8080 está ativo.`);
+        }
+        pararMicrofone(true);
       };
 
       ws.onerror = () => {
-        setErroMic('Falha ao conectar canal de áudio com o servidor.');
-        pararMicrofone();
+        setErroMic('Não foi possível alcançar ws://127.0.0.1:8080/ws/microfone.');
       };
-    } catch {
-      setErroMic('Permissão de microfone negada ou dispositivo não encontrado.');
+    } catch (err) {
+      setErroMic(`Erro de microfone: ${err.message}`);
     }
   };
 
-  const pararMicrofone = () => {
+  const pararMicrofone = (manterErro = false) => {
     if (animVuRef.current) cancelAnimationFrame(animVuRef.current);
     if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      recorderRef.current.stop();
+      try { recorderRef.current.stop(); } catch {}
     }
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((t) => t.stop());
     }
-    if (wsMicRef.current) {
+    if (wsMicRef.current && wsMicRef.current.readyState === WebSocket.OPEN) {
       wsMicRef.current.close();
     }
     setMicAtivo(false);
     setNivelMic(0);
+    if (!manterErro) setErroMic('');
   };
 
   useEffect(() => {
@@ -395,7 +417,6 @@ export default function App() {
     <div className="min-h-screen bg-[#06131f] text-slate-100 pb-28">
       <audio ref={audioRef} src={status?.stream_audio_url || ''} preload="none" />
 
-      {/* Cabeçalho */}
       <header className="sticky top-0 z-30 bg-[#06131f]/90 backdrop-blur-md border-b border-sky-900/40">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
           <button
@@ -450,7 +471,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* ROTA 1: PORTAL PÚBLICO */}
       {rota === 'portal' && (
         <main className="max-w-7xl mx-auto px-4 pt-6 space-y-8">
           <section id="estudio" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -540,7 +560,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Painel Búzios Agora */}
             <div id="buzios-agora" className="lg:col-span-4 rounded-3xl bg-[#0b2238]/90 border border-sky-800/50 p-5 sm:p-6 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between">
@@ -601,7 +620,6 @@ export default function App() {
             </div>
           </section>
 
-          {/* Grade de Programação + Enquete Interativa */}
           <section id="programacao" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 p-5 sm:p-6 rounded-3xl bg-[#0b2238]/75 border border-sky-800/40">
               <div className="flex items-center justify-between mb-4">
@@ -643,7 +661,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Enquete Ao Vivo */}
             <div className="lg:col-span-5 p-5 sm:p-6 rounded-3xl bg-[#0b2238]/75 border border-sky-800/40 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between mb-3">
@@ -693,7 +710,6 @@ export default function App() {
             </div>
           </section>
 
-          {/* Notícias + Mural */}
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div id="noticias" className="lg:col-span-7 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -814,7 +830,6 @@ export default function App() {
         </main>
       )}
 
-      {/* ROTA 2: MESA DE CONTROLE DO ESTÚDIO */}
       {rota === 'estudio' && (
         <main className="max-w-5xl mx-auto px-4 pt-8 space-y-6">
           {!autenticado ? (
@@ -853,7 +868,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* Console de Microfone Ao Vivo */}
               <div className="p-6 rounded-3xl bg-gradient-to-r from-[#0b2238] to-[#112a45] border border-sky-700/60 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">
@@ -867,7 +881,6 @@ export default function App() {
                   </p>
                   {erroMic && <p className="text-xs text-red-400 mt-1">{erroMic}</p>}
 
-                  {/* Barra VU de nível de áudio */}
                   <div className="mt-3 w-64 h-2.5 rounded-full bg-slate-950 overflow-hidden border border-sky-800/60">
                     <div
                       className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-75"
@@ -878,7 +891,7 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={micAtivo ? pararMicrofone : iniciarMicrofone}
+                  onClick={micAtivo ? () => pararMicrofone(false) : iniciarMicrofone}
                   className={`px-5 py-3 rounded-2xl font-bold text-sm flex items-center gap-2 shadow-lg transition shrink-0 ${
                     micAtivo
                       ? 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/30'
@@ -899,7 +912,6 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Controle No Ar + Trânsito */}
               <form onSubmit={salvarStatusNoAr} className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-4">
                 <h2 className="text-lg font-bold text-white">Controle do Ar & Boletim de Trânsito</h2>
 
@@ -989,7 +1001,6 @@ export default function App() {
                 </button>
               </form>
 
-              {/* Nova Enquete + Notícias + Moderação */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <form onSubmit={publicarNoticia} className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-3">
                   <h3 className="text-base font-bold text-white">Publicar Notícia Rápida</h3>
@@ -1105,7 +1116,6 @@ export default function App() {
         </main>
       )}
 
-      {/* Player Persistente Fixo na Base */}
       <footer className="fixed bottom-0 inset-x-0 z-40 bg-[#040d16]/95 backdrop-blur-lg border-t border-sky-800/60">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
@@ -1159,4 +1169,3 @@ export default function App() {
     </div>
   );
 }
-
