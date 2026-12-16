@@ -1,0 +1,21 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#0369a1"/>
+    </linearGradient>
+    <linearGradient id="sunGrad" x1="35" y1="25" x2="85" y2="75" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="28" fill="url(#bgGrad)"/>
+  <!-- Ondas de Rádio FM -->
+  <path d="M30 56C30 39.4315 43.4315 26 60 26C76.5685 26 90 39.4315 90 56" stroke="#bae6fd" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+  <path d="M40 56C40 44.9543 48.9543 36 60 36C71.0457 36 80 44.9543 80 56" stroke="#e0f2fe" stroke-width="4" stroke-linecap="round" opacity="0.85"/>
+  <!-- Sol da Península -->
+  <circle cx="60" cy="58" r="14" fill="url(#sunGrad)"/>
+  <!-- Ondas do Mar de Tucuns -->
+  <path d="M22 78C33 72 44 84 55 78C66 72 77 84 88 78C92 76 95 76 98 78" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  <path d="M26 92C36 87 46 97 56 92C66 87 76 97 86 92C90 90 92 90 94 92" stroke="#fde047" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

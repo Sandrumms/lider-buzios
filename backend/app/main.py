@@ -1,13 +1,14 @@
 ﻿from contextlib import asynccontextmanager
-from datetime import datetime
-from datetime import timezone, timedelta
+from datetime import datetime, timezone, timedelta
 from fastapi import FastAPI, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 import os
 
 from app.database import get_conn, init_db
 from app.services.weather import obter_dados_buzios
+from app.services.autodj import stream_audio_generator, obter_faixa_atual
 
 STUDIO_PIN = os.getenv("STUDIO_PIN", "buzios2026")
 TZ_BR = timezone(timedelta(hours=-3))
@@ -15,9 +16,13 @@ TZ_BR = timezone(timedelta(hours=-3))
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE radio_status SET stream_audio_url = '/api/stream-piloto' WHERE id = 1 AND stream_audio_url LIKE 'http://localhost:8000%'"
+        )
     yield
 
-app = FastAPI(title="Rádio Líder Búzios API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Rádio Líder Búzios API", version="1.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -47,7 +52,7 @@ class NoticiaIn(BaseModel):
     resumo: str
 
 class VotoIn(BaseModel):
-    opcao: str  # 'a' | 'b' | 'c'
+    opcao: str
 
 class EnqueteUpdateIn(BaseModel):
     pergunta: str
@@ -59,6 +64,10 @@ def _verificar_pin(x_studio_pin: str | None):
     if x_studio_pin != STUDIO_PIN:
         raise HTTPException(status_code=401, detail="PIN do estúdio inválido")
 
+@app.get("/api/stream-piloto")
+def stream_piloto():
+    return StreamingResponse(stream_audio_generator(), media_type="audio/mpeg")
+
 @app.get("/api/status")
 def get_radio_status():
     with get_conn() as conn:
@@ -67,6 +76,8 @@ def get_radio_status():
         data["emissora"] = "Rádio Líder Búzios"
         data["no_ar"] = bool(data["no_ar"])
         data["estudio_cam_ativa"] = bool(data["estudio_cam_ativa"])
+        if "O Som da Península" in data["tocando_agora"]:
+            data["tocando_agora"] = obter_faixa_atual()
         return data
 
 @app.put("/api/status")
@@ -108,10 +119,7 @@ def get_programacao():
         for r in rows:
             item = dict(r)
             ini, fim = item["hora_inicio"], item["hora_fim"]
-            if ini < fim:
-                ao_vivo = ini <= hora_atual < fim
-            else:
-                ao_vivo = hora_atual >= ini or hora_atual < fim
+            ao_vivo = (ini <= hora_atual < fim) if ini < fim else (hora_atual >= ini or hora_atual < fim)
             item["no_ar_agora"] = ao_vivo
             lista.append(item)
         return lista
@@ -204,4 +212,3 @@ def deletar_recado(recado_id: int, x_studio_pin: str | None = Header(default=Non
     with get_conn() as conn:
         conn.execute("DELETE FROM recados WHERE id = ?", (recado_id,))
     return {"ok": True}
-
