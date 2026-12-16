@@ -87,8 +87,8 @@ export default function App() {
   };
 
   const carregarNoticias = (filtro = bairroFiltro) => {
-    const query = filtro === 'Todos' ? '' : ?bairro=;
-    fetch(/api/noticias).then((r) => r.json()).then(setNoticias).catch(() => {});
+    const query = filtro === 'Todos' ? '' : `?bairro=${encodeURIComponent(filtro)}`;
+    fetch(`/api/noticias${query}`).then((r) => r.json()).then(setNoticias).catch(() => {});
   };
 
   useEffect(() => {
@@ -236,7 +236,7 @@ export default function App() {
   };
 
   const apagarNoticia = async (id) => {
-    await fetch(/api/noticias/, {
+    await fetch(`/api/noticias/${id}`, {
       method: 'DELETE',
       headers: { 'X-Studio-Pin': pin },
     });
@@ -244,7 +244,7 @@ export default function App() {
   };
 
   const apagarRecado = async (id) => {
-    await fetch(/api/recados/, {
+    await fetch(`/api/recados/${id}`, {
       method: 'DELETE',
       headers: { 'X-Studio-Pin': pin },
     });
@@ -331,14 +331,22 @@ export default function App() {
                 <div className="inline-flex rounded-xl bg-slate-950/70 p-1 border border-sky-800/50">
                   <button
                     onClick={() => setModoEstudio('audio')}
-                    className={lex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition }
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      modoEstudio === 'audio'
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
                   >
                     <Headphones className="w-3.5 h-3.5" />
                     Só Áudio
                   </button>
                   <button
                     onClick={() => setModoEstudio('camera')}
-                    className={lex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition }
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      modoEstudio === 'camera'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
                   >
                     <Video className="w-3.5 h-3.5" />
                     Câmera Estúdio
@@ -358,7 +366,7 @@ export default function App() {
                     controls
                     playsInline
                     muted
-                    className={w-full h-full object-cover }
+                    className={`w-full h-full object-cover ${videoOnline ? 'block' : 'hidden'}`}
                   />
 
                   {!videoOnline && (
@@ -468,7 +476,11 @@ export default function App() {
                     <button
                       key={b}
                       onClick={() => setBairroFiltro(b)}
-                      className={px-3 py-1 rounded-full text-xs font-semibold transition }
+                      className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
+                        bairroFiltro === b
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-[#0b2238] text-slate-300 hover:bg-sky-900/60'
+                      }`}
                     >
                       {b}
                     </button>
