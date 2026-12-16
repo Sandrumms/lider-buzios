@@ -2,44 +2,19 @@
 import Hls from 'hls.js';
 import {
   Play, Pause, Volume2, VolumeX, Video, Headphones,
-  Sun, Wind, Waves, Navigation, Send, MapPin, Newspaper,
+  Sun, Moon, Cloud, CloudRain, CloudLightning, Wind, Waves, Navigation, Send, MapPin, Newspaper,
   Sparkles, Megaphone, Signal, Sliders, Lock, Trash2, CheckCircle2,
   ArrowLeft, Clock, BarChart3, Mic, MicOff, SkipForward, Radio, Upload, Music,
-  ExternalLink, X, Compass, MessageSquare
+  ExternalLink, X, Compass, MessageSquare, Image as ImageIcon
 } from 'lucide-react';
 
-const IMAGENS_BUZIOS = {
-  hero: 'https://images.unsplash.com/photo-1589394815804-964ed0be2eb5?auto=format&fit=crop&w=1800&q=80',
-  Centro: {
-    foto: 'https://images.unsplash.com/photo-1589394815804-964ed0be2eb5?auto=format&fit=crop&w=900&q=80',
-    legenda: 'Orla Bardot & Armação',
-    perfil: 'Águas calmas, passeio marítimo e pôr do sol clássico.',
-  },
-  Geribá: {
-    foto: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=80',
-    legenda: 'Praia de Geribá',
-    perfil: 'Mar aberto, ponto do surf e faixa de areia extensa.',
-  },
-  Ferradura: {
-    foto: 'https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=900&q=80',
-    legenda: 'Enseada da Ferradura',
-    perfil: 'Baía protegida, ideal para stand-up, caiaque e famílias.',
-  },
-  Manguinhos: {
-    foto: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=900&q=80',
-    legenda: 'Porto da Barra • Manguinhos',
-    perfil: 'Gastronomia à beira-mar, brisa constante e fim de tarde.',
-  },
-  Tucuns: {
-    foto: 'https://images.unsplash.com/photo-1473116763249-2faaef81ccda?auto=format&fit=crop&w=900&q=80',
-    legenda: 'Praia & Serra de Tucuns',
-    perfil: 'Natureza preservada, ventos fortes e vista panorâmica.',
-  },
-  Rasa: {
-    foto: 'https://images.unsplash.com/photo-1500375592092-40eb2168fd21?auto=format&fit=crop&w=900&q=80',
-    legenda: 'Praia Rasa & Marina',
-    perfil: 'Vela, kitesurf e polo náutico de Armação dos Búzios.',
-  },
+const PERFIL_PRAIAS = {
+  Centro: 'Orla Bardot, Rua das Pedras e Armação • Águas calmas',
+  Geribá: 'Mar aberto, ponto do surf e faixa de areia extensa',
+  Ferradura: 'Enseada protegida • Ideal para família e stand-up',
+  Manguinhos: 'Porto da Barra • Pôr do sol, gastronomia e brisa',
+  Tucuns: 'Praia preservada e serra • Ventos fortes e ondas',
+  Rasa: 'Praia Rasa & Marina • Vela, kitesurf e polo náutico',
 };
 
 export default function App() {
@@ -58,8 +33,8 @@ export default function App() {
   const [recados, setRecados] = useState([]);
   const [bairroFiltro, setBairroFiltro] = useState('Todos');
   const [abaMobile, setAbaMobile] = useState('estudio');
+  const [capaVersao, setCapaVersao] = useState(() => Date.now());
 
-  // Controles do Player e Estúdio
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(0.85);
@@ -68,7 +43,6 @@ export default function App() {
   const audioRef = useRef(null);
   const videoRef = useRef(null);
 
-  // Microfone Ao Vivo na Mesa (/estudio)
   const [micAtivo, setMicAtivo] = useState(false);
   const [nivelMic, setNivelMic] = useState(0);
   const [erroMic, setErroMic] = useState('');
@@ -77,18 +51,15 @@ export default function App() {
   const mediaStreamRef = useRef(null);
   const animVuRef = useRef(null);
 
-  // Acervo MP3 & Fonte Externa (Mesa Física)
   const [acervo, setAcervo] = useState({ musicas: [], vinhetas: [] });
   const [urlMesaExterna, setUrlMesaExterna] = useState(`http://${window.location.hostname}:8000/ao-vivo.mp3`);
   const [enviandoMp3, setEnviandoMp3] = useState(false);
 
-  // Mural do Ouvinte
   const [nome, setNome] = useState('');
   const [bairro, setBairro] = useState('Centro');
   const [mensagem, setMensagem] = useState('');
   const [enviando, setEnviando] = useState(false);
 
-  // Mesa do Locutor (/estudio)
   const [pin, setPin] = useState(() => sessionStorage.getItem('studio_pin') || '');
   const [autenticado, setAutenticado] = useState(() => Boolean(sessionStorage.getItem('studio_pin')));
   const [erroPin, setErroPin] = useState('');
@@ -226,6 +197,25 @@ export default function App() {
         audioRef.current.play().catch(() => {});
       }
     }
+  };
+
+  const handleUploadCapa = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('arquivo', file);
+    const res = await fetch('/api/capa-buzios', {
+      method: 'POST',
+      headers: { 'X-Studio-Pin': pin },
+      body: fd,
+    });
+    if (res.ok) {
+      setCapaVersao(Date.now());
+      carregarDados();
+      setFeedbackMesa('Foto real de Búzios atualizada no topo do portal!');
+      setTimeout(() => setFeedbackMesa(''), 3500);
+    }
+    e.target.value = '';
   };
 
   const handleUploadMp3 = async (e, tipo) => {
@@ -601,8 +591,36 @@ export default function App() {
     return 'text-emerald-400';
   };
 
-  const praiaSelecionada = IMAGENS_BUZIOS[bairroClima] || IMAGENS_BUZIOS.Centro;
   const dadosPraiaAtiva = buzios?.bairros?.[bairroClima] || buzios?.bairros?.Centro;
+  const catClima = dadosPraiaAtiva?.categoria_clima || buzios?.categoria_clima || 'parcialmente_nublado';
+  const ehDia = dadosPraiaAtiva?.is_day ?? buzios?.is_day ?? true;
+
+  const estiloCardClima = () => {
+    if (catClima === 'tempestade') {
+      return 'from-[#101827] via-[#1e293b] to-[#0f172a] border-indigo-400/35';
+    }
+    if (catClima === 'chuva') {
+      return 'from-[#112438] via-[#1b3650] to-[#0a1929] border-sky-400/35';
+    }
+    if (catClima === 'nublado') {
+      return 'from-[#18293b] via-[#1e344a] to-[#0b1d30] border-slate-400/30';
+    }
+    if (!ehDia) {
+      return 'from-[#071326] via-[#0e2242] to-[#050d1a] border-indigo-400/30';
+    }
+    if (catClima === 'sol') {
+      return 'from-[#064e78] via-[#0369a1] to-[#082f49] border-amber-300/45';
+    }
+    return 'from-[#083b5c] via-[#0b4c73] to-[#07263d] border-sky-400/35';
+  };
+
+  const renderIconeClima = () => {
+    if (catClima === 'tempestade') return <CloudLightning className="w-8 h-8 text-amber-300 animate-pulse" />;
+    if (catClima === 'chuva') return <CloudRain className="w-8 h-8 text-sky-300 animate-nuvem" />;
+    if (catClima === 'nublado') return <Cloud className="w-8 h-8 text-slate-200 animate-nuvem" />;
+    if (!ehDia) return <Moon className="w-8 h-8 text-amber-200" />;
+    return <Sun className="w-8 h-8 text-amber-300 animate-spin" style={{ animationDuration: '24s' }} />;
+  };
 
   return (
     <div className="min-h-screen bg-[#040e18] text-slate-100 pb-36 md:pb-28">
@@ -683,7 +701,7 @@ export default function App() {
       )}
 
       {/* Cabeçalho Translúcido */}
-      <header className="sticky top-0 z-30 bg-[#040e18]/85 backdrop-blur-xl border-b border-sky-500/15">
+      <header className="sticky top-0 z-30 bg-[#040e18]/90 backdrop-blur-xl border-b border-sky-500/15">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <button
             onClick={() => navegar('portal')}
@@ -716,7 +734,7 @@ export default function App() {
               <>
                 <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
                   <a href="#estudio" className="hover:text-amber-400 transition">Estúdio</a>
-                  <a href="#praias" className="hover:text-amber-400 transition">Praias & Clima</a>
+                  <a href="#clima" className="hover:text-amber-400 transition">Búzios Agora</a>
                   <a href="#programacao" className="hover:text-amber-400 transition">Programação</a>
                   <a href="#noticias" className="hover:text-amber-400 transition">Notícias</a>
                   <a href="#mural" className="hover:text-amber-400 transition">Mural</a>
@@ -745,26 +763,53 @@ export default function App() {
       {/* ROTA 1: PORTAL PÚBLICO */}
       {rota === 'portal' && (
         <main className="max-w-7xl mx-auto px-3.5 sm:px-4 pt-4 sm:pt-6 space-y-6 sm:space-y-8">
-          {/* HERO BANNER COM CENÁRIO DE BÚZIOS + PLAYER PRINCIPAL */}
+          {/* TOPO: ESTÚDIO AO VIVO + CARTÃO METEOROLÓGICO DINÂMICO DE BÚZIOS */}
           <section id="estudio" className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
-            <div className="lg:col-span-8 relative rounded-3xl overflow-hidden border border-sky-400/25 shadow-2xl flex flex-col justify-between min-h-[340px] sm:min-h-[390px]">
-              {/* Imagem de Fundo Panorâmica de Armação dos Búzios */}
-              <img
-                src={IMAGENS_BUZIOS.hero}
-                alt="Armação dos Búzios - Orla e Península"
-                className="absolute inset-0 w-full h-full object-cover object-center scale-105 transition-transform duration-1000"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#040e18] via-[#040e18]/75 to-[#061c30]/55" />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#040e18]/90 via-[#040e18]/45 to-transparent" />
+            {/* Bloco Esquerdo: Player Principal com Arte Autoral da Orla de Búzios (ou foto real enviada na Mesa) */}
+            <div className="lg:col-span-8 relative rounded-3xl overflow-hidden border border-sky-400/25 shadow-2xl flex flex-col justify-between bg-gradient-to-br from-[#071f36] via-[#092a47] to-[#041220]">
+              {status?.tem_capa_personalizada ? (
+                <>
+                  <img
+                    src={`/api/capa-buzios?v=${capaVersao}`}
+                    alt="Armação dos Búzios"
+                    className="absolute inset-0 w-full h-full object-cover object-center"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#040e18] via-[#040e18]/75 to-[#061c30]/50" />
+                </>
+              ) : (
+                /* Silhueta vetorial autoral da península e barquinhos de Armação dos Búzios */
+                <svg
+                  viewBox="0 0 1200 420"
+                  preserveAspectRatio="none"
+                  className="absolute inset-0 w-full h-full opacity-35 pointer-events-none"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <linearGradient id="solBuzios" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.45" />
+                      <stop offset="100%" stopColor="#0284c7" stopOpacity="0" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="960" cy="110" r="85" fill="url(#solBuzios)" />
+                  <path
+                    d="M0,260 Q180,195 360,235 T740,210 T1200,245 L1200,420 L0,420 Z"
+                    fill="#0c3b61"
+                  />
+                  <path
+                    d="M0,310 Q300,285 600,315 T1200,295 L1200,420 L0,420 Z"
+                    fill="#06223a"
+                  />
+                </svg>
+              )}
 
               <div className="relative z-10 p-5 sm:p-8 flex flex-col justify-between h-full gap-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 backdrop-blur-md border border-amber-400/35 text-amber-300 text-xs font-bold uppercase tracking-wider">
                       <Sparkles className="w-3.5 h-3.5" />
-                      {status?.programa_atual || 'Manhã Líder Búzios'}
+                      {status?.programa_atual || 'Sunset Búzios'}
                     </div>
-                    <h2 className="text-2xl sm:text-4xl font-extrabold text-white mt-2.5 tracking-tight drop-shadow">
+                    <h2 className="text-2xl sm:text-4xl font-extrabold text-white mt-2.5 tracking-tight">
                       {status?.locutor || 'Estúdio 1 - Ao Vivo'}
                     </h2>
                     <p className="text-xs sm:text-sm text-sky-200/90 mt-1 flex items-center gap-1.5">
@@ -825,8 +870,8 @@ export default function App() {
                     )}
                   </div>
                 ) : (
-                  <div className="rounded-2xl bg-slate-950/70 backdrop-blur-xl border border-white/15 p-4 sm:p-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 shadow-xl">
-                    <div className="flex items-center gap-4 min-w-0">
+                  <div className="rounded-2xl bg-slate-950/75 backdrop-blur-xl border border-white/15 p-4 sm:p-6 flex items-center justify-between gap-4 shadow-xl">
+                    <div className="flex items-center gap-4 min-w-0 flex-1">
                       <button
                         onClick={togglePlay}
                         className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-400/30 transition shrink-0"
@@ -866,42 +911,47 @@ export default function App() {
               </div>
             </div>
 
-            {/* CARD ARMAÇÃO DOS BÚZIOS COM FOTO DA PRAIA SELECIONADA */}
-            <div id="praias" className="lg:col-span-4 rounded-3xl bg-[#081b2e] border border-sky-500/25 overflow-hidden shadow-xl flex flex-col justify-between">
-              {/* Foto da Praia Ativa */}
-              <div className="relative h-36 sm:h-40 overflow-hidden">
-                <img
-                  src={praiaSelecionada.foto}
-                  alt={praiaSelecionada.legenda}
-                  className="w-full h-full object-cover transition-all duration-500"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#081b2e] via-[#081b2e]/35 to-transparent" />
+            {/* Bloco Direito: CARD DE PREVISÃO DO TEMPO DINÂMICO (Muda de cor e animação conforme o clima real) */}
+            <div
+              id="clima"
+              className={`lg:col-span-4 relative rounded-3xl bg-gradient-to-br ${estiloCardClima()} border overflow-hidden shadow-xl p-5 flex flex-col justify-between transition-colors duration-700`}
+            >
+              {/* Efeito visual animado de chuva quando o tempo real indicar chuva ou tempestade */}
+              {(catClima === 'chuva' || catClima === 'tempestade') && (
+                <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+                  {[10, 22, 35, 48, 60, 74, 86, 93].map((leftPct, i) => (
+                    <span
+                      key={leftPct}
+                      className="gota-chuva absolute top-0 w-0.5 h-6 bg-sky-300/40 rounded-full"
+                      style={{
+                        left: `${leftPct}%`,
+                        animationDelay: `${i * 0.17}s`,
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
 
-                <div className="absolute top-3 inset-x-3 flex items-center justify-between">
-                  <span className="px-2.5 py-1 rounded-full bg-slate-950/75 backdrop-blur-md text-[11px] font-bold text-amber-300 flex items-center gap-1 border border-white/10">
-                    <MapPin className="w-3.5 h-3.5 text-amber-400" />
+              {/* Brilho solar quando estiver sol de dia */}
+              {ehDia && catClima === 'sol' && (
+                <div
+                  className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-amber-300/25 blur-2xl pointer-events-none"
+                  aria-hidden="true"
+                />
+              )}
+
+              <div className="relative z-10 space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-amber-400" />
                     Búzios Agora
                   </span>
-                  {buzios?.atualizado_em && (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-950/70 backdrop-blur-md text-[10px] text-slate-300">
-                      {buzios.atualizado_em}
-                    </span>
-                  )}
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-950/45 text-slate-200">
+                    {buzios?.atualizado_em || '--:--'}
+                  </span>
                 </div>
 
-                <div className="absolute bottom-2 left-4 right-4 flex items-end justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-white drop-shadow">{praiaSelecionada.legenda}</p>
-                    <p className="text-[11px] text-sky-200/90 line-clamp-1">{praiaSelecionada.perfil}</p>
-                  </div>
-                  <div className="text-3xl font-extrabold text-white drop-shadow">
-                    {dadosPraiaAtiva?.temperatura_c ?? buzios?.temperatura_c ?? 27}°C
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
-                {/* Carrossel horizontal de praias/bairros (perfeito no celular) */}
+                {/* Seletor de Bairros/Praias em carrossel horizontal fluido */}
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                   {['Centro', 'Geribá', 'Ferradura', 'Manguinhos', 'Tucuns', 'Rasa'].map((b) => (
                     <button
@@ -911,7 +961,7 @@ export default function App() {
                       className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition shrink-0 ${
                         bairroClima === b
                           ? 'bg-amber-400 text-slate-950 shadow'
-                          : 'bg-slate-950/70 text-slate-300 hover:bg-sky-900/60'
+                          : 'bg-slate-950/45 text-slate-200 hover:bg-slate-950/70'
                       }`}
                     >
                       {b}
@@ -919,116 +969,84 @@ export default function App() {
                   ))}
                 </div>
 
-                <div className="flex items-center justify-between text-xs px-1">
-                  <span className="text-sky-200 font-medium">
-                    {dadosPraiaAtiva?.condicao || buzios?.condicao || 'Tempo firme'}
-                  </span>
-                  <span className="text-slate-400">
-                    Sensação {dadosPraiaAtiva?.sensacao_c ?? 28}°C
-                  </span>
+                {/* Temperatura + Ícone Animado do Clima Atual */}
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-3">
+                      {renderIconeClima()}
+                      <span className="text-4xl sm:text-5xl font-extrabold text-white tracking-tight">
+                        {dadosPraiaAtiva?.temperatura_c ?? buzios?.temperatura_c ?? 26}°C
+                      </span>
+                    </div>
+                    <p className="text-sm font-semibold text-white mt-1.5">
+                      {dadosPraiaAtiva?.condicao || buzios?.condicao || 'Tempo firme'}
+                    </p>
+                    <p className="text-[11px] text-sky-100/80 mt-0.5 line-clamp-1">
+                      {PERFIL_PRAIAS[bairroClima]}
+                    </p>
+                  </div>
+
+                  <div className="text-right text-xs text-sky-100/85 shrink-0">
+                    <div>Sensação</div>
+                    <div className="text-base font-bold text-white">
+                      {dadosPraiaAtiva?.sensacao_c ?? buzios?.sensacao_c ?? 28}°C
+                    </div>
+                  </div>
                 </div>
 
+                {/* Vento, Ondas da Praia Selecionada e Maré */}
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="p-2.5 rounded-2xl bg-slate-950/65 border border-sky-500/15">
-                    <Wind className="w-4 h-4 text-sky-400 mx-auto mb-1" />
-                    <div className="text-[10px] text-slate-400">Vento</div>
+                  <div className="p-2.5 rounded-2xl bg-slate-950/45 backdrop-blur-sm border border-white/10">
+                    <Wind className="w-4 h-4 text-sky-300 mx-auto mb-1" />
+                    <div className="text-[10px] text-slate-300">Vento</div>
                     <div className="text-xs font-bold text-white mt-0.5">{dadosPraiaAtiva?.vento || '--'}</div>
                   </div>
-                  <div className="p-2.5 rounded-2xl bg-slate-950/65 border border-sky-500/15">
-                    <Waves className="w-4 h-4 text-amber-400 mx-auto mb-1" />
-                    <div className="text-[10px] text-slate-400">Ondas</div>
+                  <div className="p-2.5 rounded-2xl bg-slate-950/45 backdrop-blur-sm border border-white/10">
+                    <Waves className="w-4 h-4 text-amber-300 mx-auto mb-1" />
+                    <div className="text-[10px] text-slate-300">Ondas ({bairroClima})</div>
                     <div className="text-xs font-bold text-white mt-0.5">
                       {(dadosPraiaAtiva?.ondas || '0.8m').split('•')[0].trim()}
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-2xl bg-slate-950/65 border border-sky-500/15">
-                    <Sun className="w-4 h-4 text-emerald-400 mx-auto mb-1" />
-                    <div className="text-[10px] text-slate-400">Maré</div>
+                  <div className="p-2.5 rounded-2xl bg-slate-950/45 backdrop-blur-sm border border-white/10">
+                    <Sun className="w-4 h-4 text-emerald-300 mx-auto mb-1" />
+                    <div className="text-[10px] text-slate-300">Maré</div>
                     <div className="text-xs font-bold text-white mt-0.5 truncate">
                       {(buzios?.mare || 'Estável').replace('Maré ', '')}
                     </div>
                   </div>
                 </div>
+              </div>
 
-                <div className="pt-2.5 border-t border-sky-500/15">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                      <Navigation className="w-3.5 h-3.5 text-emerald-400" /> Trânsito na Península
-                    </span>
-                    <span className="text-[10px] text-slate-500">Fonte: {buzios?.fonte || 'Open-Meteo'}</span>
+              {/* Trânsito na Península */}
+              <div className="relative z-10 mt-4 pt-3 border-t border-white/15">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                    <Navigation className="w-3.5 h-3.5 text-emerald-400" /> Trânsito na Península
+                  </span>
+                  <span className="text-[10px] text-slate-300/70">Fonte: {buzios?.fonte || 'Open-Meteo'}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="p-2 rounded-xl bg-slate-950/45">
+                    <div className="text-[11px] text-slate-300">Pórtico</div>
+                    <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.portico)}`}>
+                      {buzios?.transito?.portico || 'Livre'}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                    <div className="p-2 rounded-xl bg-slate-950/65">
-                      <div className="text-[11px] text-slate-400">Pórtico</div>
-                      <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.portico)}`}>
-                        {buzios?.transito?.portico || 'Livre'}
-                      </div>
+                  <div className="p-2 rounded-xl bg-slate-950/45">
+                    <div className="text-[11px] text-slate-300">Usina</div>
+                    <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.estrada_usina)}`}>
+                      {buzios?.transito?.estrada_usina || 'Livre'}
                     </div>
-                    <div className="p-2 rounded-xl bg-slate-950/65">
-                      <div className="text-[11px] text-slate-400">Usina</div>
-                      <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.estrada_usina)}`}>
-                        {buzios?.transito?.estrada_usina || 'Livre'}
-                      </div>
-                    </div>
-                    <div className="p-2 rounded-xl bg-slate-950/65">
-                      <div className="text-[11px] text-slate-400">Centro</div>
-                      <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.centro)}`}>
-                        {buzios?.transito?.centro || 'Livre'}
-                      </div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-950/45">
+                    <div className="text-[11px] text-slate-300">Centro</div>
+                    <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.centro)}`}>
+                      {buzios?.transito?.centro || 'Livre'}
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </section>
-
-          {/* VITRINE VISUAL DAS PRAIAS DE BÚZIOS (CLIQUE PARA VER CONDIÇÃO DO MAR) */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                <Waves className="w-5 h-5 text-sky-400" />
-                Giro pelas Praias de Búzios
-              </h3>
-              <span className="text-xs text-slate-400">Toque para alternar</span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              {Object.entries(IMAGENS_BUZIOS)
-                .filter(([k]) => k !== 'hero')
-                .map(([nomePraia, info]) => {
-                  const dadosP = buzios?.bairros?.[nomePraia];
-                  const ativa = bairroClima === nomePraia;
-                  return (
-                    <button
-                      key={nomePraia}
-                      type="button"
-                      onClick={() => setBairroClima(nomePraia)}
-                      className={`group relative h-28 sm:h-32 rounded-2xl overflow-hidden text-left border transition ${
-                        ativa
-                          ? 'border-amber-400 ring-2 ring-amber-400/40'
-                          : 'border-sky-500/20 hover:border-sky-400/60'
-                      }`}
-                    >
-                      <img
-                        src={info.foto}
-                        alt={nomePraia}
-                        className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/35 to-transparent" />
-                      <div className="relative z-10 p-3 h-full flex flex-col justify-between">
-                        <span className="self-end px-2 py-0.5 rounded-md bg-slate-950/75 text-[11px] font-bold text-amber-300">
-                          {dadosP?.temperatura_c ?? 27}°C
-                        </span>
-                        <div>
-                          <div className="text-xs sm:text-sm font-bold text-white leading-tight">{nomePraia}</div>
-                          <div className="text-[10px] text-sky-200 truncate">
-                            {dadosP?.ondas || 'Mar calmo'}
-                          </div>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
             </div>
           </section>
 
@@ -1303,6 +1321,25 @@ export default function App() {
                   {feedbackMesa}
                 </div>
               )}
+
+              {/* Upload de Foto Real de Búzios para o Topo do Site */}
+              <div className="p-5 sm:p-6 rounded-3xl bg-[#081b2e] border border-sky-500/30 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                    <ImageIcon className="w-5 h-5 text-amber-400" />
+                    Foto Real de Capa de Búzios
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Envie uma foto real sua da Orla Bardot, Geribá ou Rua das Pedras para exibir no topo do portal.
+                  </p>
+                </div>
+
+                <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center gap-2 transition">
+                  <Upload className="w-4 h-4" />
+                  Enviar Foto Real de Búzios (.jpg / .png)
+                  <input type="file" accept="image/*" className="hidden" onChange={handleUploadCapa} />
+                </label>
+              </div>
 
               {/* Seletor de Fonte: AutoDJ Nuvem vs Mesa Física Edson Ramos */}
               <div className="p-5 sm:p-6 rounded-3xl bg-[#081b2e] border border-sky-500/30 space-y-4">
@@ -1699,7 +1736,7 @@ export default function App() {
         </main>
       )}
 
-      {/* PLAYER FIXO + BARRA DE NAVEGAÇÃO RÁPIDA MOBILE (ONE-HAND) */}
+      {/* PLAYER FIXO + BARRA DE NAVEGAÇÃO RÁPIDA MOBILE */}
       <footer className="fixed bottom-0 inset-x-0 z-40 bg-[#030a12]/95 backdrop-blur-xl border-t border-sky-500/25 pb-safe">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -1755,7 +1792,7 @@ export default function App() {
           <nav className="md:hidden grid grid-cols-4 border-t border-sky-500/15 bg-[#02080f] text-[11px] font-semibold">
             {[
               { id: 'estudio', href: '#estudio', label: 'Ao Vivo', Icon: Radio },
-              { id: 'praias', href: '#praias', label: 'Praias', Icon: Waves },
+              { id: 'clima', href: '#clima', label: 'Clima', Icon: CloudRain },
               { id: 'noticias', href: '#noticias', label: 'Notícias', Icon: Newspaper },
               { id: 'mural', href: '#mural', label: 'Mural', Icon: MessageSquare },
             ].map(({ id, href, label, Icon }) => (
