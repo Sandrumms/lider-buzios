@@ -1,0 +1,44 @@
+﻿services:
+  radio-web:
+    build: .
+    container_name: lider-buzios-web
+    restart: unless-stopped
+    environment:
+      - STUDIO_PIN=${STUDIO_PIN:-buzios2026}
+    volumes:
+      - ./dados_db:/app/backend/data
+      - ./streaming/musicas:/app/streaming/musicas
+      - ./streaming/vinhetas:/app/streaming/vinhetas
+
+  icecast:
+    image: infiniteproject/icecast:latest
+    container_name: lider-buzios-icecast
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - ICECAST_SOURCE_PASSWORD=${ICECAST_SOURCE_PASSWORD:-lider_estudio_2026}
+      - ICECAST_ADMIN_PASSWORD=${ICECAST_ADMIN_PASSWORD:-lider_admin_2026}
+      - ICECAST_PASSWORD=${ICECAST_RELAY_PASSWORD:-lider_relay_2026}
+      - ICECAST_HOSTNAME=${RADIO_DOMAIN:-localhost}
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: lider-buzios-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - RADIO_DOMAIN=${RADIO_DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - radio-web
+      - icecast
+
+volumes:
+  caddy_data:
+  caddy_config:

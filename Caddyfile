@@ -1,0 +1,11 @@
+﻿{$RADIO_DOMAIN::80} {
+    encode gzip
+
+    handle /ao-vivo.mp3* {
+        reverse_proxy icecast:8000
+    }
+
+    handle {
+        reverse_proxy radio-web:8080
+    }
+}
