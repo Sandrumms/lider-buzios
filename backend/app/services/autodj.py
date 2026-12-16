@@ -1,7 +1,9 @@
-﻿import io
+﻿import collections
+import io
 import math
 import random
 import struct
+import time
 import wave
 from pathlib import Path
 from typing import Iterator
@@ -13,10 +15,33 @@ VINHETAS_DIR = BASE_STREAM_DIR / "vinhetas"
 _estado_autodj = {
     "faixa_atual": "Rádio Líder Búzios • Sinal Digital HD",
     "tipo": "piloto",
+    "mic_ao_vivo": False,
+    "ultimo_pacote_mic": 0.0,
 }
+
+# Fila circular de chunks de áudio enviados pelo microfone do estúdio
+_fila_mic: collections.deque[bytes] = collections.deque(maxlen=250)
 
 def _limpar_nome(stem: str) -> str:
     return stem.replace("_", " ").replace("-", " • ").strip()
+
+def ativar_microfone(ativo: bool):
+    _estado_autodj["mic_ao_vivo"] = ativo
+    if ativo:
+        _estado_autodj["ultimo_pacote_mic"] = time.time()
+    else:
+        _fila_mic.clear()
+
+def injetar_audio_microfone(chunk: bytes):
+    _estado_autodj["mic_ao_vivo"] = True
+    _estado_autodj["ultimo_pacote_mic"] = time.time()
+    _fila_mic.append(chunk)
+
+def microfone_esta_ativo() -> bool:
+    if _estado_autodj["mic_ao_vivo"] and (time.time() - _estado_autodj["ultimo_pacote_mic"] > 4.0):
+        _estado_autodj["mic_ao_vivo"] = False
+        _fila_mic.clear()
+    return _estado_autodj["mic_ao_vivo"]
 
 def _gerar_sinal_piloto_wav() -> bytes:
     sample_rate = 22050
@@ -48,13 +73,28 @@ def _transmitir_arquivo(caminho: Path, label: str, tipo: str) -> Iterator[bytes]
     _estado_autodj["faixa_atual"] = label
     _estado_autodj["tipo"] = tipo
     with open(caminho, "rb") as f:
-        while chunk := f.read(16384):
+        while True:
+            # Se o locutor abriu o microfone, escoa os pacotes de voz ao vivo primeiro
+            if microfone_esta_ativo():
+                while _fila_mic:
+                    yield _fila_mic.popleft()
+                time.sleep(0.05)
+                continue
+
+            chunk = f.read(16384)
+            if not chunk:
+                break
             yield chunk
 
 def stream_audio_generator() -> Iterator[bytes]:
-    """Transmite playlist em ordem aleatória intercalando vinhetas a cada 2 músicas."""
     contador_musicas = 0
     while True:
+        if microfone_esta_ativo():
+            while _fila_mic:
+                yield _fila_mic.popleft()
+            time.sleep(0.05)
+            continue
+
         musicas = list(MUSICAS_DIR.glob("*.mp3")) if MUSICAS_DIR.exists() else []
         vinhetas = list(VINHETAS_DIR.glob("*.mp3")) if VINHETAS_DIR.exists() else []
 
@@ -77,4 +117,6 @@ def stream_audio_generator() -> Iterator[bytes]:
             yield _gerar_sinal_piloto_wav()
 
 def obter_faixa_atual() -> str:
+    if microfone_esta_ativo():
+        return "🎙️ LOCUTOR AO VIVO NO ESTÚDIO"
     return _estado_autodj["faixa_atual"]

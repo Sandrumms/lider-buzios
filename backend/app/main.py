@@ -1,6 +1,6 @@
 ﻿from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -8,7 +8,13 @@ import os
 
 from app.database import get_conn, init_db
 from app.services.weather import obter_dados_buzios
-from app.services.autodj import stream_audio_generator, obter_faixa_atual
+from app.services.autodj import (
+    stream_audio_generator,
+    obter_faixa_atual,
+    injetar_audio_microfone,
+    ativar_microfone,
+    microfone_esta_ativo,
+)
 
 STUDIO_PIN = os.getenv("STUDIO_PIN", "buzios2026")
 TZ_BR = timezone(timedelta(hours=-3))
@@ -22,7 +28,7 @@ async def lifespan(app: FastAPI):
         )
     yield
 
-app = FastAPI(title="Rádio Líder Búzios API", version="1.1.0", lifespan=lifespan)
+app = FastAPI(title="Rádio Líder Búzios API", version="1.3.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -68,6 +74,22 @@ def _verificar_pin(x_studio_pin: str | None):
 def stream_piloto():
     return StreamingResponse(stream_audio_generator(), media_type="audio/mpeg")
 
+@app.websocket("/ws/microfone")
+async def websocket_microfone(websocket: WebSocket, pin: str = ""):
+    if pin != STUDIO_PIN:
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    ativar_microfone(True)
+    try:
+        while True:
+            data = await websocket.receive_bytes()
+            injetar_audio_microfone(data)
+    except WebSocketDisconnect:
+        ativar_microfone(False)
+    except Exception:
+        ativar_microfone(False)
+
 @app.get("/api/status")
 def get_radio_status():
     with get_conn() as conn:
@@ -76,7 +98,13 @@ def get_radio_status():
         data["emissora"] = "Rádio Líder Búzios"
         data["no_ar"] = bool(data["no_ar"])
         data["estudio_cam_ativa"] = bool(data["estudio_cam_ativa"])
-        if "O Som da Península" in data["tocando_agora"]:
+        data["mic_ao_vivo"] = microfone_esta_ativo()
+        if (
+            microfone_esta_ativo()
+            or data["tocando_agora"].startswith("Rádio Líder Búzios")
+            or data["tocando_agora"].startswith("AutoDJ")
+            or data["tocando_agora"].startswith("Sinal Piloto")
+        ):
             data["tocando_agora"] = obter_faixa_atual()
         return data
 
@@ -212,4 +240,3 @@ def deletar_recado(recado_id: int, x_studio_pin: str | None = Header(default=Non
     with get_conn() as conn:
         conn.execute("DELETE FROM recados WHERE id = ?", (recado_id,))
     return {"ok": True}
-

@@ -1,10 +1,10 @@
 ﻿import { useState, useEffect, useRef } from 'react';
 import Hls from 'hls.js';
 import {
-  Radio, Play, Pause, Volume2, VolumeX, Video, Headphones,
+  Play, Pause, Volume2, VolumeX, Video, Headphones,
   Sun, Wind, Waves, Navigation, Send, MapPin, Newspaper,
   Sparkles, Megaphone, Signal, Sliders, Lock, Trash2, CheckCircle2,
-  ArrowLeft, Clock, BarChart3
+  ArrowLeft, Clock, BarChart3, Mic, MicOff
 } from 'lucide-react';
 
 export default function App() {
@@ -29,6 +29,15 @@ export default function App() {
   const [videoOnline, setVideoOnline] = useState(false);
   const audioRef = useRef(null);
   const videoRef = useRef(null);
+
+  // Microfone Ao Vivo na Mesa (/estudio)
+  const [micAtivo, setMicAtivo] = useState(false);
+  const [nivelMic, setNivelMic] = useState(0);
+  const [erroMic, setErroMic] = useState('');
+  const wsMicRef = useRef(null);
+  const recorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const animVuRef = useRef(null);
 
   // Mural do Ouvinte
   const [nome, setNome] = useState('');
@@ -106,13 +115,87 @@ export default function App() {
 
   useEffect(() => {
     carregarDados();
-    const timer = setInterval(carregarDados, 15000);
+    const timer = setInterval(carregarDados, 10000);
     return () => clearInterval(timer);
   }, []);
 
   useEffect(() => {
     carregarNoticias(bairroFiltro);
   }, [bairroFiltro]);
+
+  // Controle do Microfone Ao Vivo
+  const iniciarMicrofone = async () => {
+    setErroMic('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      mediaStreamRef.current = stream;
+
+      // Medidor visual de nível de voz (VU)
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+      const atualizarVu = () => {
+        analyser.getByteFrequencyData(dataArray);
+        const media = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+        setNivelMic(Math.min(100, Math.round((media / 128) * 100)));
+        animVuRef.current = requestAnimationFrame(atualizarVu);
+      };
+      atualizarVu();
+
+      // Abre WebSocket autenticado para enviar chunks de áudio ao servidor
+      const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+      const ws = new WebSocket(`${proto}://${window.location.host}/ws/microfone?pin=${encodeURIComponent(pin)}`);
+      wsMicRef.current = ws;
+
+      ws.onopen = () => {
+        const recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
+        recorderRef.current = recorder;
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0 && ws.readyState === WebSocket.OPEN) {
+            ws.send(ev.data);
+          }
+        };
+        recorder.start(250);
+        setMicAtivo(true);
+      };
+
+      ws.onerror = () => {
+        setErroMic('Falha ao conectar canal de áudio com o servidor.');
+        pararMicrofone();
+      };
+    } catch {
+      setErroMic('Permissão de microfone negada ou dispositivo não encontrado.');
+    }
+  };
+
+  const pararMicrofone = () => {
+    if (animVuRef.current) cancelAnimationFrame(animVuRef.current);
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      recorderRef.current.stop();
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+    }
+    if (wsMicRef.current) {
+      wsMicRef.current.close();
+    }
+    setMicAtivo(false);
+    setNivelMic(0);
+  };
+
+  useEffect(() => {
+    return () => pararMicrofone();
+  }, []);
 
   // Inicializa player HLS quando a Câmera do Estúdio é ativada
   useEffect(() => {
@@ -208,7 +291,6 @@ export default function App() {
     }
   };
 
-  // Ações da Mesa do Locutor
   const entrarMesa = (e) => {
     e.preventDefault();
     if (!pin.trim()) return;
@@ -320,9 +402,7 @@ export default function App() {
             onClick={() => navegar('portal')}
             className="flex items-center gap-3 text-left"
           >
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-400 to-amber-400 flex items-center justify-center shadow-lg shadow-sky-500/20">
-              <Radio className="w-6 h-6 text-slate-950" />
-            </div>
+            <img src="/logo-lider-buzios.svg" alt="Rádio Líder Búzios" className="w-11 h-11 rounded-2xl shadow-lg shadow-sky-500/20" />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-extrabold text-lg sm:text-xl tracking-tight text-white">
@@ -373,7 +453,6 @@ export default function App() {
       {/* ROTA 1: PORTAL PÚBLICO */}
       {rota === 'portal' && (
         <main className="max-w-7xl mx-auto px-4 pt-6 space-y-8">
-          {/* Hero: Estúdio Ao Vivo + Painel Búzios Agora */}
           <section id="estudio" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-8 rounded-3xl bg-gradient-to-br from-[#0b2238] via-[#091b2d] to-[#06131f] border border-sky-800/50 p-5 sm:p-7 shadow-xl flex flex-col justify-between">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -774,6 +853,52 @@ export default function App() {
                 </div>
               )}
 
+              {/* Console de Microfone Ao Vivo */}
+              <div className="p-6 rounded-3xl bg-gradient-to-r from-[#0b2238] to-[#112a45] border border-sky-700/60 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className={`w-3 h-3 rounded-full ${micAtivo ? 'bg-red-500 animate-ping' : 'bg-slate-600'}`} />
+                    <h2 className="text-lg font-bold text-white">Microfone do Locutor (Entrar Ao Vivo)</h2>
+                  </div>
+                  <p className="text-xs text-slate-300 mt-1">
+                    {micAtivo
+                      ? 'Você está NO AR agora! O AutoDJ pausou a música automaticamente.'
+                      : 'Clique ao lado para abrir seu microfone por cima da programação.'}
+                  </p>
+                  {erroMic && <p className="text-xs text-red-400 mt-1">{erroMic}</p>}
+
+                  {/* Barra VU de nível de áudio */}
+                  <div className="mt-3 w-64 h-2.5 rounded-full bg-slate-950 overflow-hidden border border-sky-800/60">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-75"
+                      style={{ width: `${nivelMic}%` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={micAtivo ? pararMicrofone : iniciarMicrofone}
+                  className={`px-5 py-3 rounded-2xl font-bold text-sm flex items-center gap-2 shadow-lg transition shrink-0 ${
+                    micAtivo
+                      ? 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/30'
+                      : 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-emerald-400/20'
+                  }`}
+                >
+                  {micAtivo ? (
+                    <>
+                      <MicOff className="w-5 h-5" />
+                      Fechar Microfone
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="w-5 h-5" />
+                      Abrir Microfone Ao Vivo
+                    </>
+                  )}
+                </button>
+              </div>
+
               {/* Controle No Ar + Trânsito */}
               <form onSubmit={salvarStatusNoAr} className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-4">
                 <h2 className="text-lg font-bold text-white">Controle do Ar & Boletim de Trânsito</h2>
@@ -1034,4 +1159,3 @@ export default function App() {
     </div>
   );
 }
-
