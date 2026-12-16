@@ -149,22 +149,69 @@ export default function App() {
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
-          autoGainControl: true,
+          autoGainControl: false,
+          channelCount: 1,
         },
       });
       mediaStreamRef.current = stream;
 
       const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const source = audioCtx.createMediaStreamSource(stream); const micGain = audioCtx.createGain(); micGain.gain.value = 1.2; source.connect(micGain); micGain.connect(audioCtx.destination);
+      const source = audioCtx.createMediaStreamSource(stream);
+
+      // 1. Filtro Passa-Alta (110Hz): elimina grave de ventilador, ar e ruído de sala
+      const highPass = audioCtx.createBiquadFilter();
+      highPass.type = 'highpass';
+      highPass.frequency.value = 110;
+
+      // 2. Realce de presença vocal (2.8kHz): deixa a palavra nítida na frente do ambiente
+      const voicePresence = audioCtx.createBiquadFilter();
+      voicePresence.type = 'peaking';
+      voicePresence.frequency.value = 2800;
+      voicePresence.Q.value = 1.2;
+      voicePresence.gain.value = 4.5;
+
+      // 3. Filtro Passa-Baixa (7.5kHz): corta chiado agudo de fundo
+      const lowPass = audioCtx.createBiquadFilter();
+      lowPass.type = 'lowpass';
+      lowPass.frequency.value = 7500;
+
+      // 4. Compressor de locução
+      const compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.value = -24;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.005;
+      compressor.release.value = 0.18;
+
+      // 5. Noise Gate controlado pelo nível da voz
+      const gateGain = audioCtx.createGain();
+      gateGain.gain.value = 0.0;
+
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
-      source.connect(analyser);
+
+      source.connect(highPass);
+      highPass.connect(voicePresence);
+      voicePresence.connect(lowPass);
+      lowPass.connect(analyser);
+      lowPass.connect(compressor);
+      compressor.connect(gateGain);
+      gateGain.connect(audioCtx.destination);
+
       const dataArray = new Uint8Array(analyser.frequencyBinCount);
 
       const atualizarVu = () => {
         analyser.getByteFrequencyData(dataArray);
-        const media = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
-        setNivelMic(Math.min(100, Math.round((media / 128) * 100)));
+        // Foca apenas nas bandas de frequência da voz humana (bins 3 a 45)
+        const sliceVoz = dataArray.slice(3, 45);
+        const media = sliceVoz.reduce((a, b) => a + b, 0) / sliceVoz.length;
+        const nivel = Math.min(100, Math.round((media / 110) * 100));
+        setNivelMic(nivel);
+
+        // Noise Gate: abre rápido quando há fala (> 14%) e fecha suavemente no silêncio
+        const alvoGanho = nivel > 14 ? 1.35 : 0.0;
+        gateGain.gain.setTargetAtTime(alvoGanho, audioCtx.currentTime, nivel > 14 ? 0.015 : 0.08);
+
         animVuRef.current = requestAnimationFrame(atualizarVu);
       };
       atualizarVu();
@@ -1224,6 +1271,7 @@ export default function App() {
     </div>
   );
 }
+
 
 
 
