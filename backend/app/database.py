@@ -41,10 +41,30 @@ def init_db():
                 mensagem TEXT NOT NULL,
                 hora TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS programacao (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                hora_inicio INTEGER NOT NULL,
+                hora_fim INTEGER NOT NULL,
+                horario_texto TEXT NOT NULL,
+                programa TEXT NOT NULL,
+                apresentador TEXT NOT NULL,
+                estilo TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS enquete (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                pergunta TEXT NOT NULL,
+                opcao_a TEXT NOT NULL,
+                votos_a INTEGER NOT NULL DEFAULT 0,
+                opcao_b TEXT NOT NULL,
+                votos_b INTEGER NOT NULL DEFAULT 0,
+                opcao_c TEXT NOT NULL,
+                votos_c INTEGER NOT NULL DEFAULT 0
+            );
         """)
 
-        cur = conn.execute("SELECT COUNT(*) FROM radio_status")
-        if cur.fetchone()[0] == 0:
+        if conn.execute("SELECT COUNT(*) FROM radio_status").fetchone()[0] == 0:
             conn.execute("""
                 INSERT INTO radio_status VALUES (
                     1,
@@ -62,8 +82,7 @@ def init_db():
                 )
             """)
 
-        cur = conn.execute("SELECT COUNT(*) FROM noticias")
-        if cur.fetchone()[0] == 0:
+        if conn.execute("SELECT COUNT(*) FROM noticias").fetchone()[0] == 0:
             conn.executemany(
                 "INSERT INTO noticias (bairro, titulo, resumo, publicado_em) VALUES (?, ?, ?, ?)",
                 [
@@ -73,9 +92,31 @@ def init_db():
                 ],
             )
 
-        cur = conn.execute("SELECT COUNT(*) FROM recados")
-        if cur.fetchone()[0] == 0:
+        if conn.execute("SELECT COUNT(*) FROM recados").fetchone()[0] == 0:
             conn.execute(
                 "INSERT INTO recados (nome, bairro, mensagem, hora) VALUES (?, ?, ?, ?)",
                 ("Carlos", "Tucuns", "Sintonizado aqui direto da praia! Manda um som pra galera do surf.", "10:15"),
+            )
+
+        if conn.execute("SELECT COUNT(*) FROM programacao").fetchone()[0] == 0:
+            conn.executemany(
+                "INSERT INTO programacao (hora_inicio, hora_fim, horario_texto, programa, apresentador, estilo) VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    (6, 10, "06:00 - 10:00", "Acorda Búzios", "Automação & Boletim", "Brasilidades, Pop Leve & Notícias"),
+                    (10, 13, "10:00 - 13:00", "Manhã Líder Búzios", "Estúdio 1 - Ao Vivo", "Hits, Entrevistas & Giro nos Bairros"),
+                    (13, 17, "13:00 - 17:00", "Conexão Tucuns", "Equipe Líder", "Surf Music, Reggae, Pop & Clássicos"),
+                    (17, 21, "17:00 - 21:00", "Sunset Península", "Ao Vivo do Estúdio", "Lounge, Deep House & Flashback"),
+                    (21, 6, "21:00 - 06:00", "Madrugada Líder HD", "AutoDJ Inteligente", "Seleção Musical Sem Intervalos"),
+                ],
+            )
+
+        if conn.execute("SELECT COUNT(*) FROM enquete").fetchone()[0] == 0:
+            conn.execute(
+                "INSERT INTO enquete VALUES (1, ?, ?, 14, ?, 9, ?, 6)",
+                (
+                    "Qual ritmo combina mais com o fim de tarde em Búzios?",
+                    "Pop & Brasilidades",
+                    "Surf Music & Reggae",
+                    "Flashback & Lounge",
+                ),
             )

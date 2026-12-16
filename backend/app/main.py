@@ -1,5 +1,6 @@
 ﻿from contextlib import asynccontextmanager
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from fastapi import FastAPI, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -9,13 +10,14 @@ from app.database import get_conn, init_db
 from app.services.weather import obter_dados_buzios
 
 STUDIO_PIN = os.getenv("STUDIO_PIN", "buzios2026")
+TZ_BR = ZoneInfo("America/Sao_Paulo")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     yield
 
-app = FastAPI(title="Rádio Líder Búzios API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Rádio Líder Búzios API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -43,6 +45,15 @@ class NoticiaIn(BaseModel):
     bairro: str
     titulo: str
     resumo: str
+
+class VotoIn(BaseModel):
+    opcao: str  # 'a' | 'b' | 'c'
+
+class EnqueteUpdateIn(BaseModel):
+    pergunta: str
+    opcao_a: str
+    opcao_b: str
+    opcao_c: str
 
 def _verificar_pin(x_studio_pin: str | None):
     if x_studio_pin != STUDIO_PIN:
@@ -88,6 +99,57 @@ async def get_buzios_agora():
             dados["transito"] = dict(row)
     return dados
 
+@app.get("/api/programacao")
+def get_programacao():
+    hora_atual = datetime.now(TZ_BR).hour
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM programacao ORDER BY id ASC").fetchall()
+        lista = []
+        for r in rows:
+            item = dict(r)
+            ini, fim = item["hora_inicio"], item["hora_fim"]
+            if ini < fim:
+                ao_vivo = ini <= hora_atual < fim
+            else:
+                ao_vivo = hora_atual >= ini or hora_atual < fim
+            item["no_ar_agora"] = ao_vivo
+            lista.append(item)
+        return lista
+
+@app.get("/api/enquete")
+def get_enquete():
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM enquete WHERE id = 1").fetchone()
+        return dict(row)
+
+@app.post("/api/enquete/votar")
+def votar_enquete(voto: VotoIn):
+    op = voto.opcao.lower().strip()
+    if op not in {"a", "b", "c"}:
+        raise HTTPException(status_code=400, detail="Opção inválida")
+    coluna = f"votos_{op}"
+    with get_conn() as conn:
+        conn.execute(f"UPDATE enquete SET {coluna} = {coluna} + 1 WHERE id = 1")
+        row = conn.execute("SELECT * FROM enquete WHERE id = 1").fetchone()
+        return dict(row)
+
+@app.put("/api/enquete")
+def atualizar_enquete(payload: EnqueteUpdateIn, x_studio_pin: str | None = Header(default=None)):
+    _verificar_pin(x_studio_pin)
+    with get_conn() as conn:
+        conn.execute("""
+            UPDATE enquete
+            SET pergunta = ?, opcao_a = ?, votos_a = 0, opcao_b = ?, votos_b = 0, opcao_c = ?, votos_c = 0
+            WHERE id = 1
+        """, (
+            payload.pergunta.strip(),
+            payload.opcao_a.strip(),
+            payload.opcao_b.strip(),
+            payload.opcao_c.strip(),
+        ))
+        row = conn.execute("SELECT * FROM enquete WHERE id = 1").fetchone()
+        return dict(row)
+
 @app.get("/api/noticias")
 def get_noticias(bairro: str | None = None):
     with get_conn() as conn:
@@ -103,7 +165,7 @@ def get_noticias(bairro: str | None = None):
 @app.post("/api/noticias")
 def criar_noticia(noticia: NoticiaIn, x_studio_pin: str | None = Header(default=None)):
     _verificar_pin(x_studio_pin)
-    agora = f"Hoje, {datetime.now().strftime('%H:%M')}"
+    agora = f"Hoje, {datetime.now(TZ_BR).strftime('%H:%M')}"
     with get_conn() as conn:
         cur = conn.execute(
             "INSERT INTO noticias (bairro, titulo, resumo, publicado_em) VALUES (?, ?, ?, ?)",
@@ -127,7 +189,7 @@ def listar_recados():
 
 @app.post("/api/recados")
 def enviar_recado(recado: ShoutoutIn):
-    hora = datetime.now().strftime("%H:%M")
+    hora = datetime.now(TZ_BR).strftime("%H:%M")
     with get_conn() as conn:
         cur = conn.execute(
             "INSERT INTO recados (nome, bairro, mensagem, hora) VALUES (?, ?, ?, ?)",

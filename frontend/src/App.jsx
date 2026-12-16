@@ -3,7 +3,8 @@ import Hls from 'hls.js';
 import {
   Radio, Play, Pause, Volume2, VolumeX, Video, Headphones,
   Sun, Wind, Waves, Navigation, Send, MapPin, Newspaper,
-  Sparkles, Megaphone, Signal, Sliders, Lock, Trash2, CheckCircle2, ArrowLeft
+  Sparkles, Megaphone, Signal, Sliders, Lock, Trash2, CheckCircle2,
+  ArrowLeft, Clock, BarChart3
 } from 'lucide-react';
 
 export default function App() {
@@ -13,6 +14,9 @@ export default function App() {
 
   const [status, setStatus] = useState(null);
   const [buzios, setBuzios] = useState(null);
+  const [programacao, setProgramacao] = useState([]);
+  const [enquete, setEnquete] = useState(null);
+  const [jaVotou, setJaVotou] = useState(() => Boolean(localStorage.getItem('lider_buzios_votou')));
   const [noticias, setNoticias] = useState([]);
   const [recados, setRecados] = useState([]);
   const [bairroFiltro, setBairroFiltro] = useState('Todos');
@@ -55,6 +59,13 @@ export default function App() {
     resumo: '',
   });
 
+  const [novaEnquete, setNovaEnquete] = useState({
+    pergunta: '',
+    opcao_a: '',
+    opcao_b: '',
+    opcao_c: '',
+  });
+
   const navegar = (destino) => {
     setRota(destino);
     window.history.pushState({}, '', destino === 'estudio' ? '/estudio' : '/');
@@ -83,6 +94,8 @@ export default function App() {
       .catch(() => {});
 
     fetch('/api/buzios-agora').then((r) => r.json()).then(setBuzios).catch(() => {});
+    fetch('/api/programacao').then((r) => r.json()).then(setProgramacao).catch(() => {});
+    fetch('/api/enquete').then((r) => r.json()).then(setEnquete).catch(() => {});
     fetch('/api/recados').then((r) => r.json()).then(setRecados).catch(() => {});
   };
 
@@ -180,6 +193,21 @@ export default function App() {
     }
   };
 
+  const votarNaEnquete = async (opcao) => {
+    if (jaVotou) return;
+    const res = await fetch('/api/enquete/votar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ opcao }),
+    });
+    if (res.ok) {
+      const atualizada = await res.json();
+      setEnquete(atualizada);
+      setJaVotou(true);
+      localStorage.setItem('lider_buzios_votou', '1');
+    }
+  };
+
   // Ações da Mesa do Locutor
   const entrarMesa = (e) => {
     e.preventDefault();
@@ -235,6 +263,33 @@ export default function App() {
     }
   };
 
+  const salvarNovaEnquete = async (e) => {
+    e.preventDefault();
+    if (!novaEnquete.pergunta.trim() || !novaEnquete.opcao_a.trim() || !novaEnquete.opcao_b.trim()) return;
+    const res = await fetch('/api/enquete', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Studio-Pin': pin,
+      },
+      body: JSON.stringify({
+        pergunta: novaEnquete.pergunta,
+        opcao_a: novaEnquete.opcao_a,
+        opcao_b: novaEnquete.opcao_b,
+        opcao_c: novaEnquete.opcao_c || 'Outra opção',
+      }),
+    });
+    if (res.ok) {
+      const atualizada = await res.json();
+      setEnquete(atualizada);
+      setNovaEnquete({ pergunta: '', opcao_a: '', opcao_b: '', opcao_c: '' });
+      localStorage.removeItem('lider_buzios_votou');
+      setJaVotou(false);
+      setFeedbackMesa('Nova enquete lançada no ar!');
+      setTimeout(() => setFeedbackMesa(''), 3000);
+    }
+  };
+
   const apagarNoticia = async (id) => {
     await fetch(`/api/noticias/${id}`, {
       method: 'DELETE',
@@ -250,6 +305,9 @@ export default function App() {
     });
     setRecados((prev) => prev.filter((r) => r.id !== id));
   };
+
+  const totalVotos = enquete ? (enquete.votos_a + enquete.votos_b + enquete.votos_c) : 0;
+  const pct = (v) => (totalVotos > 0 ? Math.round((v / totalVotos) * 100) : 0);
 
   return (
     <div className="min-h-screen bg-[#06131f] text-slate-100 pb-28">
@@ -286,8 +344,8 @@ export default function App() {
             {rota === 'portal' ? (
               <>
                 <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
-                  <a href="#estudio" className="hover:text-amber-400 transition">Estúdio Ao Vivo</a>
-                  <a href="#buzios-agora" className="hover:text-amber-400 transition">Búzios Agora</a>
+                  <a href="#estudio" className="hover:text-amber-400 transition">Estúdio</a>
+                  <a href="#programacao" className="hover:text-amber-400 transition">Programação</a>
                   <a href="#noticias" className="hover:text-amber-400 transition">Notícias</a>
                   <a href="#mural" className="hover:text-amber-400 transition">Mural</a>
                 </nav>
@@ -315,6 +373,7 @@ export default function App() {
       {/* ROTA 1: PORTAL PÚBLICO */}
       {rota === 'portal' && (
         <main className="max-w-7xl mx-auto px-4 pt-6 space-y-8">
+          {/* Hero: Estúdio Ao Vivo + Painel Búzios Agora */}
           <section id="estudio" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-8 rounded-3xl bg-gradient-to-br from-[#0b2238] via-[#091b2d] to-[#06131f] border border-sky-800/50 p-5 sm:p-7 shadow-xl flex flex-col justify-between">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -460,6 +519,98 @@ export default function App() {
                   </div>
                 </div>
               </div>
+            </div>
+          </section>
+
+          {/* Grade de Programação + Enquete Interativa */}
+          <section id="programacao" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7 p-5 sm:p-6 rounded-3xl bg-[#0b2238]/75 border border-sky-800/40">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Clock className="w-5 h-5 text-amber-400" />
+                  Grade de Programação
+                </h3>
+                <span className="text-xs text-slate-400">Horário de Brasília</span>
+              </div>
+
+              <div className="space-y-2">
+                {programacao.map((p) => (
+                  <div
+                    key={p.id}
+                    className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 transition ${
+                      p.no_ar_agora
+                        ? 'bg-amber-400/10 border-amber-400/50'
+                        : 'bg-slate-950/50 border-sky-900/40'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-slate-950 text-sky-300">
+                        {p.horario_texto}
+                      </span>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-white">{p.programa}</span>
+                          {p.no_ar_agora && (
+                            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
+                              No Ar
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400">{p.apresentador} • {p.estilo}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Enquete Ao Vivo */}
+            <div className="lg:col-span-5 p-5 sm:p-6 rounded-3xl bg-[#0b2238]/75 border border-sky-800/40 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <BarChart3 className="w-5 h-5 text-sky-400" />
+                    Enquete dos Ouvintes
+                  </h3>
+                  <span className="text-xs text-slate-400">{totalVotos} votos</span>
+                </div>
+
+                {enquete && (
+                  <>
+                    <p className="text-sm font-semibold text-sky-100 mb-4">{enquete.pergunta}</p>
+                    <div className="space-y-2.5">
+                      {[
+                        { key: 'a', label: enquete.opcao_a, votos: enquete.votos_a },
+                        { key: 'b', label: enquete.opcao_b, votos: enquete.votos_b },
+                        { key: 'c', label: enquete.opcao_c, votos: enquete.votos_c },
+                      ].map((op) => {
+                        const percentual = pct(op.votos);
+                        return (
+                          <button
+                            key={op.key}
+                            onClick={() => votarNaEnquete(op.key)}
+                            disabled={jaVotou}
+                            className="w-full text-left relative overflow-hidden rounded-xl bg-slate-950/70 border border-sky-800/50 hover:border-amber-400/60 p-3 transition"
+                          >
+                            <div
+                              className="absolute inset-y-0 left-0 bg-sky-500/20 transition-all duration-500"
+                              style={{ width: `${percentual}%` }}
+                            />
+                            <div className="relative flex items-center justify-between text-xs sm:text-sm font-semibold">
+                              <span className="text-white">{op.label}</span>
+                              <span className="text-amber-300">{percentual}%</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <p className="text-[11px] text-slate-400 mt-4">
+                {jaVotou ? 'Seu voto já foi computado nesta enquete.' : 'Clique em uma opção para participar ao vivo.'}
+              </p>
             </div>
           </section>
 
@@ -713,7 +864,7 @@ export default function App() {
                 </button>
               </form>
 
-              {/* Publicar Notícia + Moderar Mural */}
+              {/* Nova Enquete + Notícias + Moderação */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <form onSubmit={publicarNoticia} className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-3">
                   <h3 className="text-base font-bold text-white">Publicar Notícia Rápida</h3>
@@ -752,7 +903,7 @@ export default function App() {
                     Publicar no Portal
                   </button>
 
-                  <div className="pt-3 border-t border-sky-800/40 space-y-2 max-h-48 overflow-y-auto">
+                  <div className="pt-3 border-t border-sky-800/40 space-y-2 max-h-40 overflow-y-auto">
                     {noticias.map((n) => (
                       <div key={n.id} className="flex items-center justify-between gap-2 text-xs p-2 rounded-lg bg-slate-950/60">
                         <span className="truncate text-slate-200">[{n.bairro}] {n.titulo}</span>
@@ -764,20 +915,63 @@ export default function App() {
                   </div>
                 </form>
 
-                <div className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-3">
-                  <h3 className="text-base font-bold text-white">Moderação do Mural ({recados.length})</h3>
-                  <div className="space-y-2 max-h-80 overflow-y-auto">
-                    {recados.map((r) => (
-                      <div key={r.id} className="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-slate-950/60 text-xs">
-                        <div>
-                          <span className="font-bold text-amber-300">{r.nome} ({r.bairro}): </span>
-                          <span className="text-slate-200">{r.mensagem}</span>
+                <div className="space-y-6">
+                  <form onSubmit={salvarNovaEnquete} className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-3">
+                    <h3 className="text-base font-bold text-white">Lançar Nova Enquete</h3>
+                    <input
+                      type="text"
+                      placeholder="Pergunta da enquete..."
+                      value={novaEnquete.pergunta}
+                      onChange={(e) => setNovaEnquete({ ...novaEnquete, pergunta: e.target.value })}
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                      required
+                    />
+                    <input
+                      type="text"
+                      placeholder="Opção A"
+                      value={novaEnquete.opcao_a}
+                      onChange={(e) => setNovaEnquete({ ...novaEnquete, opcao_a: e.target.value })}
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                      required
+                    />
+                    <input
+                      type="text"
+                      placeholder="Opção B"
+                      value={novaEnquete.opcao_b}
+                      onChange={(e) => setNovaEnquete({ ...novaEnquete, opcao_b: e.target.value })}
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                      required
+                    />
+                    <input
+                      type="text"
+                      placeholder="Opção C"
+                      value={novaEnquete.opcao_c}
+                      onChange={(e) => setNovaEnquete({ ...novaEnquete, opcao_c: e.target.value })}
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition"
+                    >
+                      Publicar Enquete (Zera Votos)
+                    </button>
+                  </form>
+
+                  <div className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-3">
+                    <h3 className="text-base font-bold text-white">Moderação do Mural ({recados.length})</h3>
+                    <div className="space-y-2 max-h-48 overflow-y-auto">
+                      {recados.map((r) => (
+                        <div key={r.id} className="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-slate-950/60 text-xs">
+                          <div>
+                            <span className="font-bold text-amber-300">{r.nome} ({r.bairro}): </span>
+                            <span className="text-slate-200">{r.mensagem}</span>
+                          </div>
+                          <button onClick={() => apagarRecado(r.id)} className="text-red-400 hover:text-red-300 shrink-0">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
-                        <button onClick={() => apagarRecado(r.id)} className="text-red-400 hover:text-red-300 shrink-0">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
