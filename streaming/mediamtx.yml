@@ -1,0 +1,15 @@
+﻿logLevel: info
+rtmp: yes
+rtmpAddress: :1935
+
+hls: yes
+hlsAddress: :8888
+hlsAlwaysRemux: yes
+hlsVariant: lowLatency
+hlsSegmentCount: 4
+hlsSegmentDuration: 1s
+hlsAllowOrigin: "*"
+
+paths:
+  estudio:
+    source: publisher
