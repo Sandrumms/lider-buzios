@@ -6,3 +6,5 @@
 node_modules/
 dist/
 *.log
+streaming/musicas/*.mp3
+streaming/vinhetas/*.mp3
