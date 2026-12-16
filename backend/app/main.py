@@ -212,3 +212,4 @@ def deletar_recado(recado_id: int, x_studio_pin: str | None = Header(default=Non
     with get_conn() as conn:
         conn.execute("DELETE FROM recados WHERE id = ?", (recado_id,))
     return {"ok": True}
+

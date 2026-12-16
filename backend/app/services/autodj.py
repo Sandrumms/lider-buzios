@@ -1,16 +1,26 @@
 ﻿import io
 import math
+import random
 import struct
 import wave
 from pathlib import Path
 from typing import Iterator
 
-MUSICAS_DIR = Path(__file__).resolve().parent.parent.parent.parent / "streaming" / "musicas"
+BASE_STREAM_DIR = Path(__file__).resolve().parent.parent.parent.parent / "streaming"
+MUSICAS_DIR = BASE_STREAM_DIR / "musicas"
+VINHETAS_DIR = BASE_STREAM_DIR / "vinhetas"
+
+_estado_autodj = {
+    "faixa_atual": "Rádio Líder Búzios • Sinal Digital HD",
+    "tipo": "piloto",
+}
+
+def _limpar_nome(stem: str) -> str:
+    return stem.replace("_", " ").replace("-", " • ").strip()
 
 def _gerar_sinal_piloto_wav() -> bytes:
-    """Gera um loop acústico suave (acorde harmônico) quando ainda não há MP3 na pasta."""
     sample_rate = 22050
-    duracao = 4  # segundos por bloco
+    duracao = 4
     n_samples = sample_rate * duracao
     buf = io.BytesIO()
 
@@ -34,20 +44,37 @@ def _gerar_sinal_piloto_wav() -> bytes:
 
     return buf.getvalue()
 
+def _transmitir_arquivo(caminho: Path, label: str, tipo: str) -> Iterator[bytes]:
+    _estado_autodj["faixa_atual"] = label
+    _estado_autodj["tipo"] = tipo
+    with open(caminho, "rb") as f:
+        while chunk := f.read(16384):
+            yield chunk
+
 def stream_audio_generator() -> Iterator[bytes]:
-    """Transmite continuamente os arquivos MP3 de streaming/musicas ou o sinal piloto."""
+    """Transmite playlist em ordem aleatória intercalando vinhetas a cada 2 músicas."""
+    contador_musicas = 0
     while True:
-        arquivos = sorted(MUSICAS_DIR.glob("*.mp3")) if MUSICAS_DIR.exists() else []
-        if arquivos:
-            for mp3 in arquivos:
-                with open(mp3, "rb") as f:
-                    while chunk := f.read(16384):
-                        yield chunk
+        musicas = list(MUSICAS_DIR.glob("*.mp3")) if MUSICAS_DIR.exists() else []
+        vinhetas = list(VINHETAS_DIR.glob("*.mp3")) if VINHETAS_DIR.exists() else []
+
+        if musicas:
+            random.shuffle(musicas)
+            for mp3 in musicas:
+                yield from _transmitir_arquivo(mp3, _limpar_nome(mp3.stem), "musica")
+                contador_musicas += 1
+
+                if vinhetas and contador_musicas % 2 == 0:
+                    vinheta = random.choice(vinhetas)
+                    yield from _transmitir_arquivo(
+                        vinheta,
+                        f"Vinheta • {_limpar_nome(vinheta.stem)}",
+                        "vinheta",
+                    )
         else:
+            _estado_autodj["faixa_atual"] = "Sinal Piloto Digital HD • Adicione MP3 em streaming/musicas"
+            _estado_autodj["tipo"] = "piloto"
             yield _gerar_sinal_piloto_wav()
 
 def obter_faixa_atual() -> str:
-    arquivos = sorted(MUSICAS_DIR.glob("*.mp3")) if MUSICAS_DIR.exists() else []
-    if arquivos:
-        return f"AutoDJ Líder • {arquivos[0].stem}"
-    return "Sinal Piloto Digital HD • Adicione MP3 em streaming/musicas"
+    return _estado_autodj["faixa_atual"]
