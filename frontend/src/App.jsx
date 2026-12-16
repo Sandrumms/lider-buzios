@@ -154,7 +154,7 @@ export default function App() {
 
       // Abre WebSocket autenticado para enviar chunks de áudio ao servidor
       const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const ws = new WebSocket(`${proto}://${window.location.host}/ws/microfone?pin=${encodeURIComponent(pin)}`);
+      const wsHost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" ? "127.0.0.1:8080" : window.location.host; const ws = new WebSocket(`${proto}://${wsHost}/ws/microfone?pin=${encodeURIComponent(pin)}`);
       wsMicRef.current = ws;
 
       ws.onopen = () => {
@@ -1159,3 +1159,4 @@ export default function App() {
     </div>
   );
 }
+
