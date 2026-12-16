@@ -113,3 +113,4 @@ def init_db():
                 INSERT INTO enquete (id, pergunta, opcao_a, votos_a, opcao_b, votos_b, opcao_c, votos_c)
                 VALUES (1, 'Qual ritmo combina mais com o fim de tarde em Búzios?', 'Pop & Brasilidades', 14, 'Surf Music & Reggae', 9, 'Flashback & Lounge', 6)
             """)
+

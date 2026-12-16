@@ -1215,6 +1215,25 @@ export default function App() {
                     </button>
                   </div>
                 </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1 text-xs">
+                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-sky-900/40">
+                    <span className="block text-[10px] uppercase text-slate-400">Servidor / Host</span>
+                    <span className="font-mono font-bold text-sky-300">{window.location.hostname}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-sky-900/40">
+                    <span className="block text-[10px] uppercase text-slate-400">Porta Icecast</span>
+                    <span className="font-mono font-bold text-sky-300">8000</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-sky-900/40">
+                    <span className="block text-[10px] uppercase text-slate-400">Mountpoint</span>
+                    <span className="font-mono font-bold text-amber-300">/ao-vivo.mp3</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-sky-900/40">
+                    <span className="block text-[10px] uppercase text-slate-400">Formato / Bitrate</span>
+                    <span className="font-mono font-bold text-emerald-300">MP3 • 128/192 kbps</span>
+                  </div>
+                </div>
               </div>
 
               {/* Mesa de Som Local: AutoDJ + Microfone Web */}
@@ -1584,3 +1603,4 @@ export default function App() {
     </div>
   );
 }
+

@@ -5,6 +5,7 @@
     restart: unless-stopped
     environment:
       - STUDIO_PIN=${STUDIO_PIN:-buzios2026}
+      - DB_PATH=/app/backend/data/radio_buzios.db
     volumes:
       - ./dados_db:/app/backend/data
       - ./streaming/musicas:/app/streaming/musicas
@@ -42,3 +43,4 @@
 volumes:
   caddy_data:
   caddy_config:
+
