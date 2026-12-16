@@ -155,7 +155,7 @@ export default function App() {
       mediaStreamRef.current = stream;
 
       const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const source = audioCtx.createMediaStreamSource(stream);
+      const source = audioCtx.createMediaStreamSource(stream); const micGain = audioCtx.createGain(); micGain.gain.value = 1.2; source.connect(micGain); micGain.connect(audioCtx.destination);
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
       source.connect(analyser);
@@ -930,7 +930,7 @@ export default function App() {
                     </div>
                     <p className="text-xs text-slate-300 mt-1">
                       {micAtivo
-                        ? 'Você está NO AR agora! O AutoDJ cedeu o canal automaticamente.'
+                        ? 'Microfone NO AR! Voz ativa na saída e música reduzida em segundo plano.'
                         : 'Clique ao lado para abrir seu microfone por cima da programação.'}
                     </p>
                     {erroMic && <p className="text-xs text-red-400 mt-1">{erroMic}</p>}
@@ -1224,5 +1224,7 @@ export default function App() {
     </div>
   );
 }
+
+
 
 
