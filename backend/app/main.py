@@ -317,3 +317,4 @@ if DIST_DIR.exists():
         if full_path and arquivo_estatico.exists() and arquivo_estatico.is_file():
             return FileResponse(arquivo_estatico)
         return FileResponse(DIST_DIR / "index.html")
+

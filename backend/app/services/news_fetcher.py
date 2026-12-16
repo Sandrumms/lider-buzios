@@ -36,12 +36,12 @@ def _identificar_bairro(texto: str) -> str:
 async def sincronizar_noticias_automaticas(forcar: bool = False) -> int:
     global _ultimo_sync
     agora_ts = time.time()
-    if not forcar and (agora_ts - _ultimo_sync < 1800):  # a cada 30 minutos
+    if not forcar and (agora_ts - _ultimo_sync < 900):  # a cada 15 minutos
         return 0
 
     _ultimo_sync = agora_ts
     inseridas = 0
-    agora_str = f"Auto • {datetime.now(TZ_BR).strftime('%d/%m %H:%M')}"
+    agora_str = datetime.now(TZ_BR).strftime("%d/%m • %H:%M")
 
     async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
         for url in FEEDS_BUZIOS:
@@ -51,32 +51,34 @@ async def sincronizar_noticias_automaticas(forcar: bool = False) -> int:
                     continue
                 feed = feedparser.parse(resp.text)
                 with get_conn() as conn:
-                    for entry in feed.entries[:12]:
+                    for entry in feed.entries[:14]:
                         titulo_bruto = _limpar_html(entry.get("title", ""))
-                        # Remove sufixo " - Nome do Portal" comum no Google News
                         titulo = titulo_bruto.rsplit(" - ", 1)[0].strip()
-                        fonte = titulo_bruto.rsplit(" - ", 1)[1].strip() if " - " in titulo_bruto else "Portal Regional"
+                        fonte = titulo_bruto.rsplit(" - ", 1)[1].strip() if " - " in titulo_bruto else "Redação Regional"
+                        link = (entry.get("link") or "").strip()
                         resumo_raw = _limpar_html(entry.get("summary", ""))
                         if not titulo or len(titulo) < 15:
                             continue
 
                         existe = conn.execute(
-                            "SELECT id FROM noticias WHERE LOWER(titulo) = LOWER(?)",
+                            "SELECT id, url FROM noticias WHERE LOWER(titulo) = LOWER(?)",
                             (titulo,),
                         ).fetchone()
                         if existe:
+                            if not existe["url"] and link:
+                                conn.execute("UPDATE noticias SET url = ? WHERE id = ?", (link, existe["id"]))
                             continue
 
                         bairro = _identificar_bairro(f"{titulo} {resumo_raw}")
                         resumo = (
-                            f"{resumo_raw[:210]}... (Fonte: {fonte})"
+                            f"{resumo_raw[:220]} • Fonte: {fonte}"
                             if len(resumo_raw) > 35 and resumo_raw.lower() != titulo.lower()
                             else f"Cobertura local em Armação dos Búzios • Fonte: {fonte}."
                         )
 
                         conn.execute(
-                            "INSERT INTO noticias (bairro, titulo, resumo, publicado_em) VALUES (?, ?, ?, ?)",
-                            (bairro, titulo[:160], resumo[:280], agora_str),
+                            "INSERT INTO noticias (bairro, titulo, resumo, publicado_em, url) VALUES (?, ?, ?, ?, ?)",
+                            (bairro, titulo[:160], resumo[:300], agora_str, link),
                         )
                         inseridas += 1
             except Exception:

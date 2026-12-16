@@ -43,7 +43,6 @@ def _descricao_wmo(codigo: int | None) -> str:
     return mapa.get(codigo or 0, "Tempo firme em Búzios")
 
 def _estimar_ciclo_mare(agora: datetime) -> str:
-    # Ciclo semidiurno aproximado (~12h25m) para referencia continua em Buzios
     horas_dia = agora.hour + agora.minute / 60.0
     fase = math.sin((horas_dia / 12.42) * 2 * math.pi)
     if fase > 0.35:
@@ -52,40 +51,31 @@ def _estimar_ciclo_mare(agora: datetime) -> str:
         return "Maré baixa / vazante"
     return "Maré de transição"
 
-def _calcular_transito_automatico(agora: datetime, chovendo: bool) -> dict:
-    dia_semana = agora.weekday()  # 0=seg ... 4=sex, 5=sab, 6=dom
+def _calcular_transito(agora: datetime, chovendo: bool) -> dict:
+    dia_semana = agora.weekday()
     hora = agora.hour
 
     portico = "Livre"
     usina = "Livre"
     centro = "Livre"
-    geriba = "Livre"
 
-    # Horarios comerciais padrao na Estrada da Usina e Centro
     if 8 <= hora <= 10 or 17 <= hora <= 19:
         usina = "Moderado"
         centro = "Moderado"
 
-    # Sexta a noite e Sabado (chegada de turistas)
     if (dia_semana == 4 and hora >= 16) or (dia_semana == 5 and 9 <= hora <= 16):
         portico = "Moderado"
         usina = "Intenso"
-        geriba = "Moderado"
 
-    # Domingo (retorno pela RJ-102 / Portico)
     if dia_semana == 6 and 11 <= hora <= 19:
         portico = "Intenso"
         usina = "Moderado"
 
-    # Noite de fim de semana na Orla / Rua das Pedras
     if dia_semana in {4, 5} and 20 <= hora <= 23:
         centro = "Intenso"
 
     if chovendo:
-        if usina == "Livre":
-            usina = "Moderado"
-        elif usina == "Moderado":
-            usina = "Intenso"
+        usina = "Intenso" if usina == "Moderado" else "Moderado"
         if portico == "Livre":
             portico = "Moderado"
 
@@ -93,13 +83,11 @@ def _calcular_transito_automatico(agora: datetime, chovendo: bool) -> dict:
         "portico": portico,
         "estrada_usina": usina,
         "centro": centro,
-        "geriba_manguinhos": geriba,
-        "modo": "Automático",
     }
 
 async def obter_dados_buzios() -> dict:
     agora_ts = time.time()
-    if _cache_clima["dados"] and (agora_ts - _cache_clima["ts"] < 600):
+    if _cache_clima["dados"] and (agora_ts - _cache_clima["ts"] < 180):
         return _cache_clima["dados"]
 
     agora_br = datetime.now(TZ_BR)
@@ -169,7 +157,7 @@ async def obter_dados_buzios() -> dict:
     dados = {
         "cidade": "Armação dos Búzios - RJ",
         "atualizado_em": agora_br.strftime("%H:%M"),
-        "fonte": "Automático • Open-Meteo",
+        "fonte": "Open-Meteo",
         "temperatura_c": centro_ref["temperatura_c"],
         "sensacao_c": centro_ref["sensacao_c"],
         "condicao": centro_ref["condicao"],
@@ -177,7 +165,7 @@ async def obter_dados_buzios() -> dict:
         "mare": _estimar_ciclo_mare(agora_br),
         "ondas_centro": centro_ref["ondas"],
         "bairros": bairros_resultado,
-        "transito": _calcular_transito_automatico(agora_br, centro_ref["chovendo"]),
+        "transito": _calcular_transito(agora_br, centro_ref["chovendo"]),
     }
 
     _cache_clima["ts"] = agora_ts

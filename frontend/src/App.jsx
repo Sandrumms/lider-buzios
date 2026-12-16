@@ -4,7 +4,8 @@ import {
   Play, Pause, Volume2, VolumeX, Video, Headphones,
   Sun, Wind, Waves, Navigation, Send, MapPin, Newspaper,
   Sparkles, Megaphone, Signal, Sliders, Lock, Trash2, CheckCircle2,
-  ArrowLeft, Clock, BarChart3, Mic, MicOff, SkipForward, Radio, Upload, Music
+  ArrowLeft, Clock, BarChart3, Mic, MicOff, SkipForward, Radio, Upload, Music,
+  ExternalLink, X
 } from 'lucide-react';
 
 export default function App() {
@@ -14,10 +15,12 @@ export default function App() {
 
   const [status, setStatus] = useState(null);
   const [buzios, setBuzios] = useState(null);
+  const [bairroClima, setBairroClima] = useState('Centro');
   const [programacao, setProgramacao] = useState([]);
   const [enquete, setEnquete] = useState(null);
   const [jaVotou, setJaVotou] = useState(() => Boolean(localStorage.getItem('lider_buzios_votou')));
   const [noticias, setNoticias] = useState([]);
+  const [noticiaAberta, setNoticiaAberta] = useState(null);
   const [recados, setRecados] = useState([]);
   const [bairroFiltro, setBairroFiltro] = useState('Todos');
 
@@ -46,7 +49,7 @@ export default function App() {
 
   // Mural do Ouvinte
   const [nome, setNome] = useState('');
-  const [bairro, setBairro] = useState('Tucuns');
+  const [bairro, setBairro] = useState('Centro');
   const [mensagem, setMensagem] = useState('');
   const [enviando, setEnviando] = useState(false);
 
@@ -68,9 +71,10 @@ export default function App() {
   });
 
   const [novaNoticia, setNovaNoticia] = useState({
-    bairro: 'Tucuns',
+    bairro: 'Búzios',
     titulo: '',
     resumo: '',
+    url: '',
   });
 
   const [novaEnquete, setNovaEnquete] = useState({
@@ -86,8 +90,8 @@ export default function App() {
   };
 
   const carregarAcervo = () => {
-    if (!pin) return;
-    fetch('/api/acervo', { headers: { 'X-Studio-Pin': pin } })
+    const pinAtual = pin || sessionStorage.getItem('studio_pin') || 'buzios2026';
+    fetch('/api/acervo', { headers: { 'X-Studio-Pin': pinAtual } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data) setAcervo(data);
@@ -114,7 +118,7 @@ export default function App() {
                 estudio_cam_ativa: data.estudio_cam_ativa,
                 portico: data.portico || 'Livre',
                 estrada_usina: data.estrada_usina || 'Moderado',
-                centro: data.centro || 'Fluindo bem',
+                centro: data.centro || 'Livre',
               }
         );
       })
@@ -133,7 +137,7 @@ export default function App() {
 
   useEffect(() => {
     carregarDados();
-    const timer = setInterval(carregarDados, 6000);
+    const timer = setInterval(carregarDados, 30000);
     return () => clearInterval(timer);
   }, []);
 
@@ -176,7 +180,7 @@ export default function App() {
       carregarDados();
       setFeedbackMesa(
         novaFonte === 'mesa_externa'
-          ? 'Sinal comutado para Mesa Física / Encoder Ao Vivo!'
+          ? 'Sinal comutado para Mesa Física / Estúdio Edson Ramos!'
           : 'Sinal comutado para AutoDJ Nuvem!'
       );
       setTimeout(() => setFeedbackMesa(''), 3500);
@@ -204,7 +208,7 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         setAcervo(data);
-        setFeedbackMesa(`Arquivo "${file.name}" adicionado em ${tipo}!`);
+        setFeedbackMesa(`Arquivo "${file.name}" adicionado!`);
         setTimeout(() => setFeedbackMesa(''), 3000);
       }
     } finally {
@@ -223,7 +227,6 @@ export default function App() {
     }
   };
 
-  // Controle do Microfone Ao Vivo (Cadeia Vocal de Estúdio)
   const iniciarMicrofone = async () => {
     setErroMic('');
     try {
@@ -291,11 +294,9 @@ export default function App() {
       };
       atualizarVu();
 
-      // Liga o microfone e o auto-ducking imediatamente (sem depender do WebSocket)
       setMicAtivo(true);
       if (audioRef.current) audioRef.current.volume = Math.min(volume, 0.15);
 
-      // Conecta WebSocket em segundo plano apenas para sinalizar "NO AR" no servidor
       try {
         const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
         const wsHost =
@@ -499,7 +500,7 @@ export default function App() {
       body: JSON.stringify(novaNoticia),
     });
     if (res.ok) {
-      setNovaNoticia({ bairro: 'Tucuns', titulo: '', resumo: '' });
+      setNovaNoticia({ bairro: 'Búzios', titulo: '', resumo: '', url: '' });
       carregarNoticias('Todos');
       setFeedbackMesa('Notícia publicada no portal!');
       setTimeout(() => setFeedbackMesa(''), 3000);
@@ -554,6 +555,12 @@ export default function App() {
   const autoDjPausado = Boolean(status?.mesa?.pausado);
   const fonteAtiva = status?.mesa?.fonte_ativa || 'autodj';
 
+  const corTransito = (estado) => {
+    if (estado === 'Intenso') return 'text-rose-400';
+    if (estado === 'Moderado') return 'text-amber-300';
+    return 'text-emerald-400';
+  };
+
   return (
     <div className="min-h-screen bg-[#06131f] text-slate-100 pb-28">
       <audio
@@ -572,6 +579,67 @@ export default function App() {
         }}
       />
 
+      {/* Modal de Leitura da Notícia */}
+      {noticiaAberta && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setNoticiaAberta(null)}
+        >
+          <div
+            className="max-w-xl w-full rounded-3xl bg-[#0b2238] border border-sky-700/70 p-6 sm:p-7 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="px-2.5 py-1 rounded-md bg-sky-500/20 text-sky-300 font-bold">
+                  {noticiaAberta.bairro}
+                </span>
+                <span className="text-slate-400">{noticiaAberta.publicado_em}</span>
+              </div>
+              <button
+                onClick={() => setNoticiaAberta(null)}
+                className="p-1.5 rounded-xl bg-slate-950/70 text-slate-300 hover:text-white transition"
+                aria-label="Fechar notícia"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <h3 className="text-xl sm:text-2xl font-extrabold text-white leading-snug">
+              {noticiaAberta.titulo}
+            </h3>
+
+            <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
+              {noticiaAberta.resumo}
+            </p>
+
+            <div className="pt-3 border-t border-sky-800/50 flex flex-wrap items-center justify-between gap-3">
+              {noticiaAberta.url ? (
+                <a
+                  href={noticiaAberta.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition"
+                >
+                  Ler matéria completa na fonte
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              ) : (
+                <span className="text-xs text-slate-400">Boletim da Redação Rádio Líder Búzios</span>
+              )}
+
+              <button
+                onClick={() => setNoticiaAberta(null)}
+                className="px-4 py-2 rounded-xl bg-slate-950 text-slate-300 hover:text-white text-xs font-semibold transition"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cabeçalho */}
       <header className="sticky top-0 z-30 bg-[#06131f]/90 backdrop-blur-md border-b border-sky-900/40">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
           <button
@@ -626,11 +694,13 @@ export default function App() {
         </div>
       </header>
 
+      {/* ROTA 1: PORTAL PÚBLICO */}
       {rota === 'portal' && (
-        <main className="max-w-7xl mx-auto px-4 pt-6 space-y-8">
-          <section id="estudio" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-8 rounded-3xl bg-gradient-to-br from-[#0b2238] via-[#091b2d] to-[#06131f] border border-sky-800/50 p-5 sm:p-7 shadow-xl flex flex-col justify-between">
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <main className="max-w-7xl mx-auto px-4 pt-6 space-y-6">
+          {/* Linha 1: Estúdio + Armação dos Búzios */}
+          <section id="estudio" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="lg:col-span-8 rounded-3xl bg-gradient-to-br from-[#0b2238] via-[#091b2d] to-[#06131f] border border-sky-800/50 p-6 sm:p-7 shadow-xl flex flex-col justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <div>
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
                     <Sparkles className="w-3.5 h-3.5" />
@@ -685,16 +755,16 @@ export default function App() {
                   {!videoOnline && (
                     <div className="p-6 flex flex-col items-center">
                       <Video className="w-12 h-12 text-sky-400 mb-3 opacity-80" />
-                      <p className="font-semibold text-white">Aguardando sinal de vídeo do OBS Studio</p>
+                      <p className="font-semibold text-white">Aguardando sinal de vídeo do Estúdio</p>
                       <p className="text-xs text-slate-400 max-w-md mt-1">
-                        Endpoint configurado: {status?.stream_video_hls || 'http://localhost:8888/estudio/index.m3u8'}
+                        Transmissão simultânea de áudio e imagem da Rádio Líder Búzios
                       </p>
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="rounded-2xl bg-slate-950/60 border border-sky-800/40 p-6 flex flex-col sm:flex-row items-center justify-between gap-6">
-                  <div className="flex items-center gap-4">
+                <div className="rounded-2xl bg-slate-950/60 border border-sky-800/40 p-6 sm:p-7 flex flex-col sm:flex-row items-center justify-between gap-6 my-auto">
+                  <div className="flex items-center gap-5">
                     <button
                       onClick={togglePlay}
                       className="w-16 h-16 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-400/20 transition shrink-0"
@@ -707,7 +777,7 @@ export default function App() {
                         {status?.tocando_agora || 'Rádio Líder Búzios - O Som da Península'}
                       </p>
                       <p className="text-xs text-slate-400 mt-1">
-                        Transmissão Digital HD • Antena FM em implantação no Morro de Tucuns
+                        A voz e a música de Armação dos Búzios • Transmissão Digital HD
                       </p>
                     </div>
                   </div>
@@ -715,27 +785,27 @@ export default function App() {
               )}
             </div>
 
-            <div id="buzios-agora" className="lg:col-span-4 rounded-3xl bg-[#0b2238]/90 border border-sky-800/50 p-5 sm:p-6 flex flex-col justify-between">
+            {/* Painel Armação dos Búzios (Tempo, Mar, Maré e Trânsito) */}
+            <div id="buzios-agora" className="lg:col-span-4 rounded-3xl bg-[#0b2238]/90 border border-sky-800/50 p-6 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
                     <MapPin className="w-4 h-4 text-amber-400" />
                     Armação dos Búzios
                   </span>
-                  <span className="text-[11px] text-emerald-400 font-medium">
-                    {buzios?.fonte || 'Automático'}
+                  <span className="text-[11px] text-slate-400">
+                    {buzios?.atualizado_em ? `Atualizado ${buzios.atualizado_em}` : ''}
                   </span>
                 </div>
 
-                {/* Seletor rápido de bairros de Búzios */}
-                <div className="mt-3 flex flex-wrap gap-1">
+                <div className="mt-3 flex flex-wrap gap-1.5">
                   {['Centro', 'Geribá', 'Ferradura', 'Manguinhos', 'Tucuns', 'Rasa'].map((b) => (
                     <button
                       key={b}
                       type="button"
-                      onClick={() => setBairro(b)}
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
-                        (buzios?.bairros?.[bairro] ? bairro : 'Centro') === b
+                      onClick={() => setBairroClima(b)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                        bairroClima === b
                           ? 'bg-sky-500 text-slate-950'
                           : 'bg-slate-950/60 text-slate-300 hover:bg-sky-900/60'
                       }`}
@@ -746,32 +816,32 @@ export default function App() {
                 </div>
 
                 {(() => {
-                  const ativo = buzios?.bairros?.[bairro] || buzios?.bairros?.Centro;
+                  const ativo = buzios?.bairros?.[bairroClima] || buzios?.bairros?.Centro;
                   return (
                     <>
-                      <div className="mt-3 flex items-end justify-between">
+                      <div className="mt-4 flex items-end justify-between">
                         <div>
                           <div className="text-4xl font-extrabold text-white">
                             {ativo?.temperatura_c ?? buzios?.temperatura_c ?? 27}°C
                           </div>
-                          <p className="text-xs text-amber-300 font-semibold mt-0.5">
+                          <p className="text-xs text-amber-300 font-semibold mt-1">
                             {ativo?.praia || 'Orla Bardot / Centro'} • Sensação {ativo?.sensacao_c ?? 28}°C
                           </p>
-                          <p className="text-xs text-sky-200 mt-0.5">{ativo?.condicao || buzios?.condicao || 'Carregando...'}</p>
+                          <p className="text-xs text-sky-200 mt-0.5">{ativo?.condicao || buzios?.condicao || 'Tempo firme'}</p>
                         </div>
                         <Sun className="w-11 h-11 text-amber-400 shrink-0" />
                       </div>
 
                       <div className="mt-4 space-y-2 text-sm">
-                        <div className="flex items-center justify-between p-2 rounded-xl bg-slate-950/50">
+                        <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/50">
                           <span className="flex items-center gap-2 text-slate-300 text-xs"><Wind className="w-4 h-4 text-sky-400" /> Vento</span>
                           <span className="font-semibold text-white text-xs">{ativo?.vento || buzios?.vento || '--'}</span>
                         </div>
-                        <div className="flex items-center justify-between p-2 rounded-xl bg-slate-950/50">
+                        <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/50">
                           <span className="flex items-center gap-2 text-slate-300 text-xs"><Waves className="w-4 h-4 text-sky-400" /> Tábua de Maré</span>
                           <span className="font-semibold text-white text-xs">{buzios?.mare || '--'}</span>
                         </div>
-                        <div className="flex items-center justify-between p-2 rounded-xl bg-slate-950/50">
+                        <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/50">
                           <span className="flex items-center gap-2 text-slate-300 text-xs"><Waves className="w-4 h-4 text-amber-400" /> Mar / Ondas</span>
                           <span className="font-semibold text-white text-xs">{ativo?.ondas || buzios?.ondas_centro || '--'}</span>
                         </div>
@@ -782,70 +852,81 @@ export default function App() {
               </div>
 
               <div className="mt-4 pt-3 border-t border-sky-800/40">
-                <p className="text-xs font-semibold text-slate-400 flex items-center justify-between mb-2">
-                  <span className="flex items-center gap-1.5"><Navigation className="w-3.5 h-3.5 text-emerald-400" /> Trânsito Automático</span>
-                  <span className="text-[10px] text-slate-500">{buzios?.atualizado_em || ''}</span>
-                </p>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                    <Navigation className="w-3.5 h-3.5 text-emerald-400" /> Trânsito na Península
+                  </span>
+                  <span className="text-[10px] text-slate-500">Fonte: {buzios?.fonte || 'Open-Meteo'}</span>
+                </div>
                 <div className="grid grid-cols-3 gap-2 text-center text-xs">
                   <div className="p-2 rounded-lg bg-slate-950/60">
                     <div className="text-slate-400">Pórtico</div>
-                    <div className="font-bold text-emerald-400 mt-0.5">{buzios?.transito?.portico || 'Livre'}</div>
+                    <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.portico)}`}>
+                      {buzios?.transito?.portico || 'Livre'}
+                    </div>
                   </div>
                   <div className="p-2 rounded-lg bg-slate-950/60">
                     <div className="text-slate-400">Usina</div>
-                    <div className="font-bold text-amber-300 mt-0.5">{buzios?.transito?.estrada_usina || 'Moderado'}</div>
+                    <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.estrada_usina)}`}>
+                      {buzios?.transito?.estrada_usina || 'Livre'}
+                    </div>
                   </div>
                   <div className="p-2 rounded-lg bg-slate-950/60">
                     <div className="text-slate-400">Centro</div>
-                    <div className="font-bold text-emerald-400 mt-0.5">{buzios?.transito?.centro || 'Livre'}</div>
+                    <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.centro)}`}>
+                      {buzios?.transito?.centro || 'Livre'}
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </section>
 
-          <section id="programacao" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-7 p-5 sm:p-6 rounded-3xl bg-[#0b2238]/75 border border-sky-800/40">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Clock className="w-5 h-5 text-amber-400" />
-                  Grade de Programação
-                </h3>
-                <span className="text-xs text-slate-400">Horário de Brasília</span>
-              </div>
+          {/* Linha 2: Grade de Programação + Enquete Interativa */}
+          <section id="programacao" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="lg:col-span-7 p-6 rounded-3xl bg-[#0b2238]/75 border border-sky-800/40 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <Clock className="w-5 h-5 text-amber-400" />
+                    Grade de Programação
+                  </h3>
+                  <span className="text-xs text-slate-400">Horário de Brasília</span>
+                </div>
 
-              <div className="space-y-2">
-                {programacao.map((p) => (
-                  <div
-                    key={p.id}
-                    className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 transition ${
-                      p.no_ar_agora
-                        ? 'bg-amber-400/10 border-amber-400/50'
-                        : 'bg-slate-950/50 border-sky-900/40'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-slate-950 text-sky-300">
-                        {p.horario_texto}
-                      </span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-sm text-white">{p.programa}</span>
-                          {p.no_ar_agora && (
-                            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
-                              No Ar
-                            </span>
-                          )}
+                <div className="space-y-2.5">
+                  {programacao.map((p) => (
+                    <div
+                      key={p.id}
+                      className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 transition ${
+                        p.no_ar_agora
+                          ? 'bg-amber-400/10 border-amber-400/50'
+                          : 'bg-slate-950/50 border-sky-900/40'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-slate-950 text-sky-300">
+                          {p.horario_texto}
+                        </span>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-sm text-white">{p.programa}</span>
+                            {p.no_ar_agora && (
+                              <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
+                                No Ar
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-400">{p.apresentador} • {p.estilo}</p>
                         </div>
-                        <p className="text-xs text-slate-400">{p.apresentador} • {p.estilo}</p>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </div>
 
-            <div className="lg:col-span-5 p-5 sm:p-6 rounded-3xl bg-[#0b2238]/75 border border-sky-800/40 flex flex-col justify-between">
+            <div className="lg:col-span-5 p-6 rounded-3xl bg-[#0b2238]/75 border border-sky-800/40 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-lg font-bold text-white flex items-center gap-2">
@@ -858,7 +939,7 @@ export default function App() {
                 {enquete && (
                   <>
                     <p className="text-sm font-semibold text-sky-100 mb-4">{enquete.pergunta}</p>
-                    <div className="space-y-2.5">
+                    <div className="space-y-3">
                       {[
                         { key: 'a', label: enquete.opcao_a, votos: enquete.votos_a },
                         { key: 'b', label: enquete.opcao_b, votos: enquete.votos_b },
@@ -870,7 +951,7 @@ export default function App() {
                             key={op.key}
                             onClick={() => votarNaEnquete(op.key)}
                             disabled={jaVotou}
-                            className="w-full text-left relative overflow-hidden rounded-xl bg-slate-950/70 border border-sky-800/50 hover:border-amber-400/60 p-3 transition"
+                            className="w-full text-left relative overflow-hidden rounded-xl bg-slate-950/70 border border-sky-800/50 hover:border-amber-400/60 p-3.5 transition"
                           >
                             <div
                               className="absolute inset-y-0 left-0 bg-sky-500/20 transition-all duration-500"
@@ -888,16 +969,17 @@ export default function App() {
                 )}
               </div>
 
-              <p className="text-[11px] text-slate-400 mt-4">
+              <p className="text-[11px] text-slate-400 mt-4 pt-3 border-t border-sky-800/40">
                 {jaVotou ? 'Seu voto já foi computado nesta enquete.' : 'Clique em uma opção para participar ao vivo.'}
               </p>
             </div>
           </section>
 
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div id="noticias" className="lg:col-span-7 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-xl font-bold text-white flex items-center gap-2">
+          {/* Linha 3: Notícias de Búzios (Cards alinhados e clicáveis) + Mural Ao Vivo */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div id="noticias" className="lg:col-span-7 p-6 rounded-3xl bg-[#0b2238]/75 border border-sky-800/40 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-sky-800/40">
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
                   <Newspaper className="w-5 h-5 text-amber-400" />
                   Notícias de Búzios
                 </h3>
@@ -906,10 +988,10 @@ export default function App() {
                     <button
                       key={b}
                       onClick={() => setBairroFiltro(b)}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
                         bairroFiltro === b
                           ? 'bg-amber-400 text-slate-950'
-                          : 'bg-[#0b2238] text-slate-300 hover:bg-sky-900/60'
+                          : 'bg-slate-950/60 text-slate-300 hover:bg-sky-900/60'
                       }`}
                     >
                       {b}
@@ -918,27 +1000,45 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="space-y-3">
-                {noticias.map((item) => (
-                  <article
-                    key={item.id}
-                    className="p-5 rounded-2xl bg-[#0b2238]/70 border border-sky-800/40 hover:border-sky-500/50 transition"
-                  >
-                    <div className="flex items-center justify-between text-xs mb-2">
-                      <span className="px-2.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 font-semibold">
-                        {item.bairro}
-                      </span>
-                      <span className="text-slate-400">{item.publicado_em}</span>
-                    </div>
-                    <h4 className="font-bold text-base sm:text-lg text-white">{item.titulo}</h4>
-                    <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">{item.resumo}</p>
-                  </article>
-                ))}
-              </div>
+              {noticias.length === 0 ? (
+                <div className="p-8 text-center text-sm text-slate-400 rounded-2xl bg-slate-950/50">
+                  Nenhuma notícia encontrada para este filtro no momento.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {noticias.slice(0, 6).map((item) => (
+                    <article
+                      key={item.id}
+                      onClick={() => setNoticiaAberta(item)}
+                      className="cursor-pointer group p-4 rounded-2xl bg-slate-950/60 border border-sky-800/40 hover:border-amber-400/60 hover:bg-slate-950/90 transition flex flex-col justify-between min-h-[165px]"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] mb-2">
+                          <span className="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 font-semibold">
+                            {item.bairro}
+                          </span>
+                          <span className="text-slate-400">{item.publicado_em}</span>
+                        </div>
+                        <h4 className="font-bold text-sm text-white group-hover:text-amber-300 transition line-clamp-2 leading-snug">
+                          {item.titulo}
+                        </h4>
+                        <p className="text-xs text-slate-300 mt-1.5 line-clamp-2 leading-relaxed">
+                          {item.resumo}
+                        </p>
+                      </div>
+
+                      <div className="mt-3 pt-2 border-t border-sky-900/40 flex items-center justify-between text-[11px] font-semibold text-sky-400 group-hover:text-amber-300">
+                        <span>Abrir notícia</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div id="mural" className="lg:col-span-5 space-y-6">
-              <div className="p-5 sm:p-6 rounded-3xl bg-[#0b2238]/80 border border-sky-800/50">
+              <div className="p-6 rounded-3xl bg-[#0b2238]/80 border border-sky-800/50">
                 <h3 className="text-lg font-bold text-white mb-1">Mural Ao Vivo no Estúdio</h3>
                 <p className="text-xs text-slate-400 mb-4">Mande seu alô ou peça sua música direto para o locutor.</p>
 
@@ -957,10 +1057,11 @@ export default function App() {
                       onChange={(e) => setBairro(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-sky-800/60 text-sm text-white focus:outline-none focus:border-amber-400"
                     >
-                      <option value="Tucuns">Tucuns</option>
-                      <option value="Geribá">Geribá</option>
                       <option value="Centro">Centro</option>
+                      <option value="Geribá">Geribá</option>
+                      <option value="Ferradura">Ferradura</option>
                       <option value="Manguinhos">Manguinhos</option>
+                      <option value="Tucuns">Tucuns</option>
                       <option value="Cem Braças">Cem Braças</option>
                       <option value="Rasa">Rasa</option>
                       <option value="Visitante">Visitante / Turista</option>
@@ -987,7 +1088,7 @@ export default function App() {
                   </div>
                 </form>
 
-                <div className="mt-4 space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                <div className="mt-4 space-y-2.5 max-h-64 overflow-y-auto pr-1">
                   {recados.map((r) => (
                     <div key={r.id} className="p-3 rounded-xl bg-slate-950/60 border border-sky-900/40 text-sm">
                       <div className="flex items-center justify-between text-xs mb-1">
@@ -1014,6 +1115,7 @@ export default function App() {
         </main>
       )}
 
+      {/* ROTA 2: MESA DE CONTROLE DO ESTÚDIO */}
       {rota === 'estudio' && (
         <main className="max-w-5xl mx-auto px-4 pt-8 space-y-6">
           {!autenticado ? (
@@ -1052,7 +1154,7 @@ export default function App() {
                 </div>
               )}
 
-              {/* Seletor de Fonte: AutoDJ Nuvem vs Mesa Física Profissional */}
+              {/* Seletor de Fonte: AutoDJ Nuvem vs Mesa Física Edson Ramos */}
               <div className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/60 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -1061,7 +1163,7 @@ export default function App() {
                       Modo de Operação da Emissora
                     </h2>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Alterne entre a automação 24h no servidor ou o sinal ao vivo vindo da mesa física de som.
+                      Alterne entre a programação 24h no servidor ou o sinal ao vivo vindo da mesa física de som.
                     </p>
                   </div>
 
@@ -1197,7 +1299,7 @@ export default function App() {
                       Acervo do AutoDJ (Músicas & Vinhetas MP3)
                     </h2>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Envie músicas e vinhetas do Edson Ramos direto para a programação automática (1 vinheta a cada 2 músicas).
+                      Envie músicas e vinhetas do Edson Ramos direto para a programação (1 vinheta a cada 2 músicas).
                     </p>
                   </div>
 
@@ -1254,9 +1356,9 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Controle No Ar + Trânsito */}
+              {/* Controle No Ar */}
               <form onSubmit={salvarStatusNoAr} className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-4">
-                <h2 className="text-lg font-bold text-white">Controle do Ar & Boletim de Trânsito</h2>
+                <h2 className="text-lg font-bold text-white">Identificação do Programa No Ar</h2>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -1278,7 +1380,7 @@ export default function App() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">Frase / Música Tocando Agora</label>
+                    <label className="block text-xs text-slate-400 mb-1">Slogan / Destaque</label>
                     <input
                       type="text"
                       value={formStatus.tocando_agora}
@@ -1297,65 +1399,27 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 pt-2">
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Trânsito Pórtico</label>
-                    <select
-                      value={formStatus.portico}
-                      onChange={(e) => setFormStatus({ ...formStatus, portico: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
-                    >
-                      <option value="Livre">Livre</option>
-                      <option value="Moderado">Moderado</option>
-                      <option value="Intenso">Intenso</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Estrada da Usina</label>
-                    <select
-                      value={formStatus.estrada_usina}
-                      onChange={(e) => setFormStatus({ ...formStatus, estrada_usina: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
-                    >
-                      <option value="Livre">Livre</option>
-                      <option value="Moderado">Moderado</option>
-                      <option value="Intenso">Intenso</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Centro / Orla</label>
-                    <select
-                      value={formStatus.centro}
-                      onChange={(e) => setFormStatus({ ...formStatus, centro: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
-                    >
-                      <option value="Livre">Livre</option>
-                      <option value="Moderado">Moderado</option>
-                      <option value="Intenso">Intenso</option>
-                    </select>
-                  </div>
-                </div>
-
                 <button
                   type="submit"
                   className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition"
                 >
-                  Atualizar Sinal No Ar
+                  Atualizar Identificação No Ar
                 </button>
               </form>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <form onSubmit={publicarNoticia} className="p-6 rounded-3xl bg-[#0b2238] border border-sky-800/50 space-y-3">
-                  <h3 className="text-base font-bold text-white">Publicar Notícia Rápida</h3>
+                  <h3 className="text-base font-bold text-white">Publicar Notícia Extra</h3>
                   <select
                     value={novaNoticia.bairro}
                     onChange={(e) => setNovaNoticia({ ...novaNoticia, bairro: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
                   >
-                    <option value="Tucuns">Tucuns</option>
+                    <option value="Búzios">Búzios (Geral)</option>
                     <option value="Centro">Centro</option>
                     <option value="Geribá">Geribá</option>
                     <option value="Manguinhos">Manguinhos</option>
+                    <option value="Tucuns">Tucuns</option>
                     <option value="Cem Braças">Cem Braças</option>
                     <option value="Rasa">Rasa</option>
                   </select>
@@ -1369,11 +1433,18 @@ export default function App() {
                   />
                   <textarea
                     rows="3"
-                    placeholder="Resumo direto da notícia..."
+                    placeholder="Resumo da notícia..."
                     value={novaNoticia.resumo}
                     onChange={(e) => setNovaNoticia({ ...novaNoticia, resumo: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
                     required
+                  />
+                  <input
+                    type="url"
+                    placeholder="Link da matéria completa (opcional)"
+                    value={novaNoticia.url}
+                    onChange={(e) => setNovaNoticia({ ...novaNoticia, url: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-sky-800/60 text-sm text-white"
                   />
                   <button
                     type="submit"
@@ -1459,6 +1530,7 @@ export default function App() {
         </main>
       )}
 
+      {/* Player Persistente Fixo na Base */}
       <footer className="fixed bottom-0 inset-x-0 z-40 bg-[#040d16]/95 backdrop-blur-lg border-t border-sky-800/60">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
@@ -1512,5 +1584,3 @@ export default function App() {
     </div>
   );
 }
-
-
