@@ -114,3 +114,4 @@ def init_db():
                 VALUES (1, 'Qual ritmo combina mais com o fim de tarde em Búzios?', 'Pop & Brasilidades', 14, 'Surf Music & Reggae', 9, 'Flashback & Lounge', 6)
             """)
 
+
