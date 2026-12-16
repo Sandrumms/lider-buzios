@@ -1,6 +1,6 @@
 ﻿from contextlib import asynccontextmanager
 from datetime import datetime
-from zoneinfo import ZoneInfo
+from datetime import timezone, timedelta
 from fastapi import FastAPI, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -10,7 +10,7 @@ from app.database import get_conn, init_db
 from app.services.weather import obter_dados_buzios
 
 STUDIO_PIN = os.getenv("STUDIO_PIN", "buzios2026")
-TZ_BR = ZoneInfo("America/Sao_Paulo")
+TZ_BR = timezone(timedelta(hours=-3))
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -204,3 +204,4 @@ def deletar_recado(recado_id: int, x_studio_pin: str | None = Header(default=Non
     with get_conn() as conn:
         conn.execute("DELETE FROM recados WHERE id = ?", (recado_id,))
     return {"ok": True}
+
