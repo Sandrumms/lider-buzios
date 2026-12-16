@@ -1,5 +1,4 @@
-﻿import collections
-import io
+﻿import io
 import math
 import random
 import struct
@@ -22,8 +21,6 @@ _estado_autodj = {
     "volume_fundo_mic": 0.15,
 }
 
-_fila_mic: collections.deque[bytes] = collections.deque(maxlen=80)
-
 def _limpar_nome(stem: str) -> str:
     return stem.replace("_", " ").replace("-", " • ").strip()
 
@@ -31,18 +28,14 @@ def ativar_microfone(ativo: bool):
     _estado_autodj["mic_ao_vivo"] = ativo
     if ativo:
         _estado_autodj["ultimo_pacote_mic"] = time.time()
-    else:
-        _fila_mic.clear()
 
 def injetar_audio_microfone(chunk: bytes):
     _estado_autodj["mic_ao_vivo"] = True
     _estado_autodj["ultimo_pacote_mic"] = time.time()
-    _fila_mic.append(chunk)
 
 def microfone_esta_ativo() -> bool:
     if _estado_autodj["mic_ao_vivo"] and (time.time() - _estado_autodj["ultimo_pacote_mic"] > 3.0):
         _estado_autodj["mic_ao_vivo"] = False
-        _fila_mic.clear()
     return _estado_autodj["mic_ao_vivo"]
 
 def comando_autodj(acao: str, valor: float | None = None) -> dict:
@@ -95,21 +88,15 @@ def _transmitir_arquivo(caminho: Path, label: str, tipo: str) -> Iterator[bytes]
     _estado_autodj["tipo"] = tipo
     _estado_autodj["pular_faixa"] = False
 
-    # Blocos menores (4096 bytes) a cada ~0.16s evitam encher o buffer do navegador
-    chunk_size = 4096
-    intervalo = 0.16
+    # Vazão estável (~64 KB/s) para MP3 128-320kbps sem buffer underrun e sem latência alta
+    chunk_size = 16384
+    intervalo = 0.25
 
     with open(caminho, "rb") as f:
         while True:
             if _estado_autodj["pular_faixa"]:
                 _estado_autodj["pular_faixa"] = False
                 break
-
-            if microfone_esta_ativo():
-                while _fila_mic:
-                    yield _fila_mic.popleft()
-                time.sleep(0.04)
-                continue
 
             if _estado_autodj["pausado"]:
                 time.sleep(0.15)
@@ -124,12 +111,6 @@ def _transmitir_arquivo(caminho: Path, label: str, tipo: str) -> Iterator[bytes]
 def stream_audio_generator() -> Iterator[bytes]:
     contador_musicas = 0
     while True:
-        if microfone_esta_ativo():
-            while _fila_mic:
-                yield _fila_mic.popleft()
-            time.sleep(0.04)
-            continue
-
         musicas = list(MUSICAS_DIR.glob("*.mp3")) if MUSICAS_DIR.exists() else []
         vinhetas = list(VINHETAS_DIR.glob("*.mp3")) if VINHETAS_DIR.exists() else []
 
