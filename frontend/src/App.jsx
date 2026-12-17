@@ -5,17 +5,53 @@ import {
   Sun, Moon, Cloud, CloudRain, CloudLightning, Wind, Waves, Navigation, Send, MapPin, Newspaper,
   Sparkles, Megaphone, Signal, Sliders, Lock, Trash2, CheckCircle2,
   ArrowLeft, Clock, BarChart3, Mic, MicOff, SkipForward, Radio, Upload, Music,
-  ExternalLink, X, Compass, MessageSquare, Image as ImageIcon
+  ExternalLink, X, Compass, MessageSquare, Image as ImageIcon, Globe, Building2, Palmtree
 } from 'lucide-react';
 
-const PERFIL_PRAIAS = {
-  Centro: 'Orla Bardot, Rua das Pedras e Armação • Águas calmas',
-  Geribá: 'Mar aberto, ponto do surf e faixa de areia extensa',
-  Ferradura: 'Enseada protegida • Ideal para família e stand-up',
-  Manguinhos: 'Porto da Barra • Pôr do sol, gastronomia e brisa',
-  Tucuns: 'Praia preservada e serra • Ventos fortes e ondas',
-  Rasa: 'Praia Rasa & Marina • Vela, kitesurf e polo náutico',
-};
+const GUIA_BAIRROS = [
+  {
+    id: 'Centro',
+    nome: 'Centro & Orla Bardot',
+    perfil: 'Cultura • Compras • Vida Noturna',
+    oQueFazer: 'Caminhada pela Orla Bardot, estátua da Brigitte Bardot, Rua das Pedras, galerias de arte e bares com música ao vivo.',
+    paraQuem: 'Turistas, moradores e quem busca gastronomia, bancos e comércio.',
+  },
+  {
+    id: 'Geribá',
+    nome: 'Geribá',
+    perfil: 'Surf • Esportes • Praia Aberta',
+    oQueFazer: 'Aulas de surf no canto direito e esquerdo, caminhada na faixa extensa de areia, quiosques e beach clubs.',
+    paraQuem: 'Surfistas, jovens e famílias que gostam de mar aberto e movimento.',
+  },
+  {
+    id: 'Ferradura',
+    nome: 'Ferradura',
+    perfil: 'Baía Calma • Família • Náutica',
+    oQueFazer: 'Stand-up paddle, caiaque, pedalinho e águas rasas e abrigadas em formato de ferradura.',
+    paraQuem: 'Famílias com crianças e quem prefere mar tipo piscina.',
+  },
+  {
+    id: 'Manguinhos',
+    nome: 'Manguinhos & Porto da Barra',
+    perfil: 'Gastronomia • Pôr do Sol',
+    oQueFazer: 'Almoço e fim de tarde nos restaurantes do Porto da Barra com vista privilegiada para o pôr do sol na enseada.',
+    paraQuem: 'Casais, apreciadores de boa comida e moradores.',
+  },
+  {
+    id: 'Tucuns',
+    nome: 'Tucuns',
+    perfil: 'Natureza • Vento • Tranquilidade',
+    oQueFazer: 'Praia extensa e preservada, trilha costeira, parapente na serra e espaço amplo sem aglomeração.',
+    paraQuem: 'Quem busca sossego, esportes de vento e contato com a natureza.',
+  },
+  {
+    id: 'Rasa',
+    nome: 'Rasa & Marina',
+    perfil: 'Kitesurf • Vela • Residencial',
+    oQueFazer: 'Polo náutico com escola de kitesurf e windsurf, ciclovia, comércio de bairro e acesso à Marina.',
+    paraQuem: 'Praticantes de esportes à vela e dia a dia de moradores da região.',
+  },
+];
 
 export default function App() {
   const [rota, setRota] = useState(() =>
@@ -24,14 +60,14 @@ export default function App() {
 
   const [status, setStatus] = useState(null);
   const [buzios, setBuzios] = useState(null);
-  const [bairroClima, setBairroClima] = useState('Centro');
+  const [bairroGuia, setBairroGuia] = useState('Centro');
   const [programacao, setProgramacao] = useState([]);
   const [enquete, setEnquete] = useState(null);
   const [jaVotou, setJaVotou] = useState(() => Boolean(localStorage.getItem('lider_buzios_votou')));
+  const [editoria, setEditoria] = useState('buzios');
   const [noticias, setNoticias] = useState([]);
   const [noticiaAberta, setNoticiaAberta] = useState(null);
   const [recados, setRecados] = useState([]);
-  const [bairroFiltro, setBairroFiltro] = useState('Todos');
   const [abaMobile, setAbaMobile] = useState('estudio');
   const [capaVersao, setCapaVersao] = useState(() => Date.now());
 
@@ -137,9 +173,11 @@ export default function App() {
     fetch('/api/recados').then((r) => r.json()).then(setRecados).catch(() => {});
   };
 
-  const carregarNoticias = (filtro = bairroFiltro) => {
-    const query = filtro === 'Todos' ? '' : `?bairro=${encodeURIComponent(filtro)}`;
-    fetch(`/api/noticias${query}`).then((r) => r.json()).then(setNoticias).catch(() => {});
+  const carregarNoticias = (ed = editoria) => {
+    fetch(`/api/noticias?editoria=${encodeURIComponent(ed)}`)
+      .then((r) => r.json())
+      .then(setNoticias)
+      .catch(() => {});
   };
 
   useEffect(() => {
@@ -153,8 +191,8 @@ export default function App() {
   }, [autenticado]);
 
   useEffect(() => {
-    carregarNoticias(bairroFiltro);
-  }, [bairroFiltro]);
+    carregarNoticias(editoria);
+  }, [editoria]);
 
   const enviarComandoAutoDj = async (acao, valor = null) => {
     const res = await fetch('/api/autodj/comando', {
@@ -531,7 +569,7 @@ export default function App() {
     });
     if (res.ok) {
       setNovaNoticia({ bairro: 'Búzios', titulo: '', resumo: '', url: '' });
-      carregarNoticias('Todos');
+      carregarNoticias('buzios');
       setFeedbackMesa('Notícia publicada no portal!');
       setTimeout(() => setFeedbackMesa(''), 3000);
     }
@@ -569,7 +607,7 @@ export default function App() {
       method: 'DELETE',
       headers: { 'X-Studio-Pin': pin },
     });
-    carregarNoticias(bairroFiltro);
+    carregarNoticias(editoria);
   };
 
   const apagarRecado = async (id) => {
@@ -591,26 +629,15 @@ export default function App() {
     return 'text-emerald-400';
   };
 
-  const dadosPraiaAtiva = buzios?.bairros?.[bairroClima] || buzios?.bairros?.Centro;
-  const catClima = dadosPraiaAtiva?.categoria_clima || buzios?.categoria_clima || 'parcialmente_nublado';
-  const ehDia = dadosPraiaAtiva?.is_day ?? buzios?.is_day ?? true;
+  const catClima = buzios?.categoria_clima || 'parcialmente_nublado';
+  const ehDia = buzios?.is_day ?? true;
 
   const estiloCardClima = () => {
-    if (catClima === 'tempestade') {
-      return 'from-[#101827] via-[#1e293b] to-[#0f172a] border-indigo-400/35';
-    }
-    if (catClima === 'chuva') {
-      return 'from-[#112438] via-[#1b3650] to-[#0a1929] border-sky-400/35';
-    }
-    if (catClima === 'nublado') {
-      return 'from-[#18293b] via-[#1e344a] to-[#0b1d30] border-slate-400/30';
-    }
-    if (!ehDia) {
-      return 'from-[#071326] via-[#0e2242] to-[#050d1a] border-indigo-400/30';
-    }
-    if (catClima === 'sol') {
-      return 'from-[#064e78] via-[#0369a1] to-[#082f49] border-amber-300/45';
-    }
+    if (catClima === 'tempestade') return 'from-[#101827] via-[#1e293b] to-[#0f172a] border-indigo-400/35';
+    if (catClima === 'chuva') return 'from-[#112438] via-[#1b3650] to-[#0a1929] border-sky-400/35';
+    if (catClima === 'nublado') return 'from-[#18293b] via-[#1e344a] to-[#0b1d30] border-slate-400/30';
+    if (!ehDia) return 'from-[#071326] via-[#0e2242] to-[#050d1a] border-indigo-400/30';
+    if (catClima === 'sol') return 'from-[#064e78] via-[#0369a1] to-[#082f49] border-amber-300/45';
     return 'from-[#083b5c] via-[#0b4c73] to-[#07263d] border-sky-400/35';
   };
 
@@ -622,8 +649,46 @@ export default function App() {
     return <Sun className="w-8 h-8 text-amber-300 animate-spin" style={{ animationDuration: '24s' }} />;
   };
 
+  const editoriaMeta = {
+    buzios: {
+      label: 'Búzios',
+      titulo: 'Notícias de Búzios',
+      sub: 'Acontecimentos municipais, serviços, cultura e turismo',
+      corBtn: 'bg-amber-400 text-slate-950',
+      corBadge: 'bg-amber-400/15 text-amber-300',
+      borda: 'border-amber-400/20',
+      fundo: 'from-[#0d1f30] via-[#081b2e] to-[#061523]',
+      Icon: Palmtree,
+    },
+    rj: {
+      label: 'RJ & Lagos',
+      titulo: 'Região dos Lagos & Rio',
+      sub: 'Cabo Frio, Arraial, São Pedro e notícias do Estado do RJ',
+      corBtn: 'bg-sky-400 text-slate-950',
+      corBadge: 'bg-sky-400/15 text-sky-300',
+      borda: 'border-sky-400/25',
+      fundo: 'from-[#072238] via-[#081b2e] to-[#051424]',
+      Icon: Building2,
+    },
+    mundo: {
+      label: 'Brasil & Mundo',
+      titulo: 'Brasil & Mundo',
+      sub: 'Os principais destaques nacionais e internacionais',
+      corBtn: 'bg-emerald-400 text-slate-950',
+      corBadge: 'bg-emerald-400/15 text-emerald-300',
+      borda: 'border-emerald-400/20',
+      fundo: 'from-[#072624] via-[#081b2e] to-[#05151e]',
+      Icon: Globe,
+    },
+  };
+  const metaAtual = editoriaMeta[editoria];
+  const destaqueNoticia = noticias[0] || null;
+  const demaisNoticias = noticias.slice(1, 5);
+  const bairroInfo = GUIA_BAIRROS.find((b) => b.id === bairroGuia) || GUIA_BAIRROS[0];
+  const climaBairro = buzios?.bairros?.[bairroGuia];
+
   return (
-    <div className="min-h-screen bg-[#040e18] text-slate-100 pb-36 md:pb-28">
+    <div className="min-h-screen bg-[#040e18] text-slate-100 pb-36 md:pb-24">
       <audio
         ref={audioRef}
         preload="none"
@@ -647,13 +712,13 @@ export default function App() {
           onClick={() => setNoticiaAberta(null)}
         >
           <div
-            className="max-w-xl w-full rounded-t-3xl sm:rounded-3xl bg-[#091d30] border border-sky-500/30 p-6 sm:p-7 shadow-2xl space-y-4 max-h-[88vh] overflow-y-auto"
+            className="max-w-xl w-full rounded-t-3xl sm:rounded-3xl bg-[#091d30] border border-sky-500/30 p-6 shadow-2xl space-y-4 max-h-[88vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs">
-                <span className="px-2.5 py-1 rounded-full bg-amber-400/20 text-amber-300 font-bold">
-                  {noticiaAberta.bairro}
+                <span className={`px-2.5 py-1 rounded-full font-bold ${metaAtual.corBadge}`}>
+                  {noticiaAberta.fonte || noticiaAberta.bairro}
                 </span>
                 <span className="text-slate-400">{noticiaAberta.publicado_em}</span>
               </div>
@@ -666,7 +731,7 @@ export default function App() {
               </button>
             </div>
 
-            <h3 className="text-xl sm:text-2xl font-extrabold text-white leading-snug">
+            <h3 className="text-xl font-extrabold text-white leading-snug">
               {noticiaAberta.titulo}
             </h3>
 
@@ -680,18 +745,17 @@ export default function App() {
                   href={noticiaAberta.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition shadow-lg shadow-amber-400/20"
+                  className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition"
                 >
-                  Ler matéria completa na fonte
+                  Ler matéria completa
                   <ExternalLink className="w-4 h-4" />
                 </a>
               ) : (
-                <span className="text-xs text-slate-400">Boletim da Redação Rádio Líder Búzios</span>
+                <span className="text-xs text-slate-400">Redação Rádio Líder Búzios</span>
               )}
-
               <button
                 onClick={() => setNoticiaAberta(null)}
-                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-950 text-slate-300 hover:text-white text-xs font-semibold transition"
+                className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-950 text-slate-300 hover:text-white text-xs font-semibold transition"
               >
                 Fechar
               </button>
@@ -700,9 +764,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Cabeçalho Translúcido */}
+      {/* Cabeçalho */}
       <header className="sticky top-0 z-30 bg-[#040e18]/90 backdrop-blur-xl border-b border-sky-500/15">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
           <button
             onClick={() => navegar('portal')}
             className="flex items-center gap-3 text-left min-w-0"
@@ -710,19 +774,19 @@ export default function App() {
             <img
               src="/logo-lider-buzios.svg"
               alt="Rádio Líder Búzios"
-              className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl shadow-lg shadow-sky-500/25 shrink-0"
+              className="w-10 h-10 rounded-2xl shadow-lg shadow-sky-500/25 shrink-0"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-extrabold text-base sm:text-xl tracking-tight text-white truncate">
+                <h1 className="font-extrabold text-base sm:text-lg tracking-tight text-white truncate">
                   Rádio Líder <span className="text-amber-400">Búzios</span>
                 </h1>
-                <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   NO AR
                 </span>
               </div>
-              <p className="text-[11px] sm:text-xs text-sky-300/80 flex items-center gap-1 truncate">
+              <p className="text-[11px] text-sky-300/80 flex items-center gap-1 truncate">
                 <Signal className="w-3 h-3 text-amber-400 shrink-0" />
                 {status?.frequencia || 'DIGITAL HD • EM BREVE FM'}
               </p>
@@ -732,16 +796,16 @@ export default function App() {
           <div className="flex items-center gap-2 sm:gap-5 shrink-0">
             {rota === 'portal' ? (
               <>
-                <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
-                  <a href="#estudio" className="hover:text-amber-400 transition">Estúdio</a>
-                  <a href="#clima" className="hover:text-amber-400 transition">Búzios Agora</a>
-                  <a href="#programacao" className="hover:text-amber-400 transition">Programação</a>
+                <nav className="hidden md:flex items-center gap-5 text-sm font-medium text-slate-300">
+                  <a href="#estudio" className="hover:text-amber-400 transition">Ao Vivo</a>
                   <a href="#noticias" className="hover:text-amber-400 transition">Notícias</a>
+                  <a href="#bairros" className="hover:text-amber-400 transition">Bairros & Praias</a>
+                  <a href="#programacao" className="hover:text-amber-400 transition">Grade</a>
                   <a href="#mural" className="hover:text-amber-400 transition">Mural</a>
                 </nav>
                 <button
                   onClick={() => navegar('estudio')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-400/30 hover:bg-sky-500/25 text-xs sm:text-sm font-semibold transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-400/30 hover:bg-sky-500/25 text-xs sm:text-sm font-semibold transition"
                 >
                   <Sliders className="w-4 h-4" />
                   <span>Mesa</span>
@@ -750,7 +814,7 @@ export default function App() {
             ) : (
               <button
                 onClick={() => navegar('portal')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold hover:bg-amber-300 transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold hover:bg-amber-300 transition"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Portal
@@ -762,11 +826,10 @@ export default function App() {
 
       {/* ROTA 1: PORTAL PÚBLICO */}
       {rota === 'portal' && (
-        <main className="max-w-7xl mx-auto px-3.5 sm:px-4 pt-4 sm:pt-6 space-y-6 sm:space-y-8">
-          {/* TOPO: ESTÚDIO AO VIVO + CARTÃO METEOROLÓGICO DINÂMICO DE BÚZIOS */}
-          <section id="estudio" className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
-            {/* Bloco Esquerdo: Player Principal com Arte Autoral da Orla de Búzios (ou foto real enviada na Mesa) */}
-            <div className="lg:col-span-8 relative rounded-3xl overflow-hidden border border-sky-400/25 shadow-2xl flex flex-col justify-between bg-gradient-to-br from-[#071f36] via-[#092a47] to-[#041220]">
+        <main className="max-w-7xl mx-auto px-3.5 sm:px-4 pt-4 sm:pt-5 space-y-6">
+          {/* 1. HERO: PLAYER AO VIVO + CLIMA GERAL DE BÚZIOS */}
+          <section id="estudio" className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+            <div className="lg:col-span-8 relative rounded-3xl overflow-hidden border border-sky-400/25 shadow-2xl flex flex-col justify-between bg-gradient-to-br from-[#07213a] via-[#092c4d] to-[#041220]">
               {status?.tem_capa_personalizada ? (
                 <>
                   <img
@@ -774,14 +837,13 @@ export default function App() {
                     alt="Armação dos Búzios"
                     className="absolute inset-0 w-full h-full object-cover object-center"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#040e18] via-[#040e18]/75 to-[#061c30]/50" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#040e18] via-[#040e18]/75 to-[#061c30]/45" />
                 </>
               ) : (
-                /* Silhueta vetorial autoral da península e barquinhos de Armação dos Búzios */
                 <svg
-                  viewBox="0 0 1200 420"
+                  viewBox="0 0 1200 380"
                   preserveAspectRatio="none"
-                  className="absolute inset-0 w-full h-full opacity-35 pointer-events-none"
+                  className="absolute inset-0 w-full h-full opacity-40 pointer-events-none"
                   aria-hidden="true"
                 >
                   <defs>
@@ -790,41 +852,33 @@ export default function App() {
                       <stop offset="100%" stopColor="#0284c7" stopOpacity="0" />
                     </linearGradient>
                   </defs>
-                  <circle cx="960" cy="110" r="85" fill="url(#solBuzios)" />
-                  <path
-                    d="M0,260 Q180,195 360,235 T740,210 T1200,245 L1200,420 L0,420 Z"
-                    fill="#0c3b61"
-                  />
-                  <path
-                    d="M0,310 Q300,285 600,315 T1200,295 L1200,420 L0,420 Z"
-                    fill="#06223a"
-                  />
+                  <circle cx="980" cy="95" r="80" fill="url(#solBuzios)" />
+                  <path d="M0,245 Q200,180 420,220 T820,195 T1200,235 L1200,380 L0,380 Z" fill="#0c3b61" />
+                  <path d="M0,295 Q320,270 640,300 T1200,280 L1200,380 L0,380 Z" fill="#06223a" />
                 </svg>
               )}
 
-              <div className="relative z-10 p-5 sm:p-8 flex flex-col justify-between h-full gap-6">
+              <div className="relative z-10 p-5 sm:p-6 flex flex-col justify-between h-full gap-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 backdrop-blur-md border border-amber-400/35 text-amber-300 text-xs font-bold uppercase tracking-wider">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      {status?.programa_atual || 'Sunset Búzios'}
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/20 backdrop-blur-md border border-amber-400/35 text-amber-300 text-[11px] font-bold uppercase tracking-wider">
+                      <Sparkles className="w-3 h-3" />
+                      {status?.programa_atual || 'No Ar Agora'}
                     </div>
-                    <h2 className="text-2xl sm:text-4xl font-extrabold text-white mt-2.5 tracking-tight">
+                    <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-2 tracking-tight">
                       {status?.locutor || 'Estúdio 1 - Ao Vivo'}
                     </h2>
-                    <p className="text-xs sm:text-sm text-sky-200/90 mt-1 flex items-center gap-1.5">
-                      <Compass className="w-4 h-4 text-amber-400 shrink-0" />
-                      Direto de Armação dos Búzios • Costa do Sol, RJ
+                    <p className="text-xs text-sky-200/85 mt-0.5 flex items-center gap-1.5">
+                      <Compass className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      De Armação dos Búzios para o mundo • Costa do Sol, RJ
                     </p>
                   </div>
 
-                  <div className="inline-flex rounded-2xl bg-slate-950/75 backdrop-blur-md p-1 border border-white/15">
+                  <div className="inline-flex rounded-xl bg-slate-950/75 backdrop-blur-md p-1 border border-white/15">
                     <button
                       onClick={() => setModoEstudio('audio')}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
-                        modoEstudio === 'audio'
-                          ? 'bg-sky-400 text-slate-950 shadow'
-                          : 'text-slate-200 hover:text-white'
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        modoEstudio === 'audio' ? 'bg-sky-400 text-slate-950' : 'text-slate-200 hover:text-white'
                       }`}
                     >
                       <Headphones className="w-3.5 h-3.5" />
@@ -832,25 +886,22 @@ export default function App() {
                     </button>
                     <button
                       onClick={() => setModoEstudio('camera')}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
-                        modoEstudio === 'camera'
-                          ? 'bg-amber-400 text-slate-950 shadow'
-                          : 'text-slate-200 hover:text-white'
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        modoEstudio === 'camera' ? 'bg-amber-400 text-slate-950' : 'text-slate-200 hover:text-white'
                       }`}
                     >
                       <Video className="w-3.5 h-3.5" />
-                      Estúdio Cam
+                      Câmera
                     </button>
                   </div>
                 </div>
 
                 {modoEstudio === 'camera' ? (
-                  <div className="relative aspect-video rounded-2xl bg-slate-950/90 border border-sky-500/30 overflow-hidden flex flex-col items-center justify-center text-center shadow-inner">
+                  <div className="relative aspect-video rounded-2xl bg-slate-950/90 border border-sky-500/30 overflow-hidden flex flex-col items-center justify-center text-center">
                     <div className="absolute top-3 left-3 z-10 flex items-center gap-2 bg-red-600/95 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">
                       <span className="w-2 h-2 rounded-full bg-white animate-ping" />
                       ESTÚDIO CAM 01
                     </div>
-
                     <video
                       ref={videoRef}
                       controls
@@ -858,51 +909,55 @@ export default function App() {
                       muted
                       className={`w-full h-full object-cover ${videoOnline ? 'block' : 'hidden'}`}
                     />
-
                     {!videoOnline && (
                       <div className="p-6 flex flex-col items-center">
-                        <Video className="w-11 h-11 text-sky-400 mb-2.5 opacity-80" />
-                        <p className="font-semibold text-white text-sm sm:text-base">Aguardando sinal de vídeo do Estúdio</p>
-                        <p className="text-xs text-slate-400 max-w-md mt-1">
-                          Transmissão simultânea de áudio e imagem da Rádio Líder Búzios
-                        </p>
+                        <Video className="w-10 h-10 text-sky-400 mb-2 opacity-80" />
+                        <p className="font-semibold text-white text-sm">Aguardando sinal de vídeo do Estúdio</p>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="rounded-2xl bg-slate-950/75 backdrop-blur-xl border border-white/15 p-4 sm:p-6 flex items-center justify-between gap-4 shadow-xl">
+                  <div className="rounded-2xl bg-slate-950/75 backdrop-blur-xl border border-white/15 p-4 sm:p-5 flex items-center justify-between gap-4 shadow-xl">
                     <div className="flex items-center gap-4 min-w-0 flex-1">
                       <button
                         onClick={togglePlay}
-                        className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-400/30 transition shrink-0"
+                        className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-400/30 transition shrink-0"
                         aria-label={isPlaying ? 'Pausar transmissão' : 'Ouvir ao vivo'}
                       >
+                        {isPlaying && (
+                          <span className="absolute inset-0 rounded-2xl ring-2 ring-amber-400 animate-ping opacity-40" />
+                        )}
                         {isPlaying ? (
-                          <Pause className="w-7 h-7 sm:w-8 sm:h-8 fill-current" />
+                          <Pause className="w-7 h-7 fill-current" />
                         ) : (
-                          <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-current ml-1" />
+                          <Play className="w-7 h-7 fill-current ml-1" />
                         )}
                       </button>
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2.5">
                           <span className="text-[11px] uppercase tracking-wider text-amber-400 font-bold">
-                            {isPlaying ? 'Ouvindo Ao Vivo' : 'Clique para Ouvir'}
+                            {isPlaying ? 'Tocando Ao Vivo' : 'Ouça Agora'}
                           </span>
-                          {isPlaying && (
-                            <span className="inline-flex items-end gap-0.5 h-3.5" aria-hidden="true">
-                              <span className="w-1 h-full bg-amber-400 rounded-full animate-eq-1 origin-bottom" />
-                              <span className="w-1 h-full bg-sky-400 rounded-full animate-eq-2 origin-bottom" />
-                              <span className="w-1 h-full bg-amber-400 rounded-full animate-eq-3 origin-bottom" />
-                              <span className="w-1 h-full bg-emerald-400 rounded-full animate-eq-4 origin-bottom" />
-                            </span>
-                          )}
+                          {/* Equalizador animado */}
+                          <span className="inline-flex items-end gap-0.5 h-4" aria-hidden="true">
+                            {[1, 2, 3, 4, 2, 3, 1].map((n, i) => (
+                              <span
+                                key={i}
+                                className={`w-1 rounded-full origin-bottom transition-all ${
+                                  isPlaying
+                                    ? `h-full ${i % 2 === 0 ? 'bg-amber-400' : 'bg-sky-400'} animate-eq-${n}`
+                                    : 'h-1.5 bg-slate-600'
+                                }`}
+                              />
+                            ))}
+                          </span>
                         </div>
                         <p className="text-base sm:text-xl font-bold text-white mt-0.5 truncate">
                           {status?.tocando_agora || 'Rádio Líder Búzios - O Som da Península'}
                         </p>
                         <p className="text-xs text-slate-300/80 mt-0.5 truncate">
-                          A voz e a música de Armação dos Búzios • Som Digital HD
+                          Transmissão digital 24h • Música, jornalismo local e conexão global
                         </p>
                       </div>
                     </div>
@@ -911,137 +966,97 @@ export default function App() {
               </div>
             </div>
 
-            {/* Bloco Direito: CARD DE PREVISÃO DO TEMPO DINÂMICO (Muda de cor e animação conforme o clima real) */}
+            {/* CLIMA GERAL DE BÚZIOS (limpo, sem abas de bairros aqui) */}
             <div
-              id="clima"
               className={`lg:col-span-4 relative rounded-3xl bg-gradient-to-br ${estiloCardClima()} border overflow-hidden shadow-xl p-5 flex flex-col justify-between transition-colors duration-700`}
             >
-              {/* Efeito visual animado de chuva quando o tempo real indicar chuva ou tempestade */}
               {(catClima === 'chuva' || catClima === 'tempestade') && (
                 <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-                  {[10, 22, 35, 48, 60, 74, 86, 93].map((leftPct, i) => (
+                  {[12, 26, 40, 55, 69, 82, 92].map((leftPct, i) => (
                     <span
                       key={leftPct}
                       className="gota-chuva absolute top-0 w-0.5 h-6 bg-sky-300/40 rounded-full"
-                      style={{
-                        left: `${leftPct}%`,
-                        animationDelay: `${i * 0.17}s`,
-                      }}
+                      style={{ left: `${leftPct}%`, animationDelay: `${i * 0.19}s` }}
                     />
                   ))}
                 </div>
               )}
-
-              {/* Brilho solar quando estiver sol de dia */}
               {ehDia && catClima === 'sol' && (
-                <div
-                  className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-amber-300/25 blur-2xl pointer-events-none"
-                  aria-hidden="true"
-                />
+                <div className="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-amber-300/25 blur-2xl pointer-events-none" aria-hidden="true" />
               )}
 
               <div className="relative z-10 space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                     <MapPin className="w-4 h-4 text-amber-400" />
-                    Búzios Agora
+                    Búzios • Tempo Agora
                   </span>
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-950/45 text-slate-200">
                     {buzios?.atualizado_em || '--:--'}
                   </span>
                 </div>
 
-                {/* Seletor de Bairros/Praias em carrossel horizontal fluido */}
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                  {['Centro', 'Geribá', 'Ferradura', 'Manguinhos', 'Tucuns', 'Rasa'].map((b) => (
-                    <button
-                      key={b}
-                      type="button"
-                      onClick={() => setBairroClima(b)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition shrink-0 ${
-                        bairroClima === b
-                          ? 'bg-amber-400 text-slate-950 shadow'
-                          : 'bg-slate-950/45 text-slate-200 hover:bg-slate-950/70'
-                      }`}
-                    >
-                      {b}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Temperatura + Ícone Animado do Clima Atual */}
-                <div className="flex items-center justify-between gap-3 pt-1">
-                  <div className="min-w-0">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
                     <div className="flex items-center gap-3">
                       {renderIconeClima()}
                       <span className="text-4xl sm:text-5xl font-extrabold text-white tracking-tight">
-                        {dadosPraiaAtiva?.temperatura_c ?? buzios?.temperatura_c ?? 26}°C
+                        {buzios?.temperatura_c ?? 26}°C
                       </span>
                     </div>
-                    <p className="text-sm font-semibold text-white mt-1.5">
-                      {dadosPraiaAtiva?.condicao || buzios?.condicao || 'Tempo firme'}
-                    </p>
-                    <p className="text-[11px] text-sky-100/80 mt-0.5 line-clamp-1">
-                      {PERFIL_PRAIAS[bairroClima]}
-                    </p>
+                    <p className="text-sm font-semibold text-white mt-1">{buzios?.condicao || 'Tempo firme'}</p>
                   </div>
 
-                  <div className="text-right text-xs text-sky-100/85 shrink-0">
-                    <div>Sensação</div>
-                    <div className="text-base font-bold text-white">
-                      {dadosPraiaAtiva?.sensacao_c ?? buzios?.sensacao_c ?? 28}°C
-                    </div>
+                  <div className="text-right text-xs text-sky-100/85">
+                    <div>Sensação <strong className="text-white">{buzios?.sensacao_c ?? 28}°C</strong></div>
+                    <div className="mt-1">Umidade <strong className="text-white">{buzios?.umidade ?? 70}%</strong></div>
                   </div>
                 </div>
 
-                {/* Vento, Ondas da Praia Selecionada e Maré */}
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="p-2.5 rounded-2xl bg-slate-950/45 backdrop-blur-sm border border-white/10">
-                    <Wind className="w-4 h-4 text-sky-300 mx-auto mb-1" />
+                  <div className="p-2 rounded-2xl bg-slate-950/45 border border-white/10">
+                    <Wind className="w-4 h-4 text-sky-300 mx-auto mb-0.5" />
                     <div className="text-[10px] text-slate-300">Vento</div>
-                    <div className="text-xs font-bold text-white mt-0.5">{dadosPraiaAtiva?.vento || '--'}</div>
+                    <div className="text-xs font-bold text-white">{buzios?.vento || '--'}</div>
                   </div>
-                  <div className="p-2.5 rounded-2xl bg-slate-950/45 backdrop-blur-sm border border-white/10">
-                    <Waves className="w-4 h-4 text-amber-300 mx-auto mb-1" />
-                    <div className="text-[10px] text-slate-300">Ondas ({bairroClima})</div>
-                    <div className="text-xs font-bold text-white mt-0.5">
-                      {(dadosPraiaAtiva?.ondas || '0.8m').split('•')[0].trim()}
-                    </div>
+                  <div className="p-2 rounded-2xl bg-slate-950/45 border border-white/10">
+                    <Waves className="w-4 h-4 text-amber-300 mx-auto mb-0.5" />
+                    <div className="text-[10px] text-slate-300">Mar</div>
+                    <div className="text-xs font-bold text-white">{(buzios?.ondas || '0.8m').split('•')[0].trim()}</div>
                   </div>
-                  <div className="p-2.5 rounded-2xl bg-slate-950/45 backdrop-blur-sm border border-white/10">
-                    <Sun className="w-4 h-4 text-emerald-300 mx-auto mb-1" />
+                  <div className="p-2 rounded-2xl bg-slate-950/45 border border-white/10">
+                    <Sun className="w-4 h-4 text-emerald-300 mx-auto mb-0.5" />
                     <div className="text-[10px] text-slate-300">Maré</div>
-                    <div className="text-xs font-bold text-white mt-0.5 truncate">
-                      {(buzios?.mare || 'Estável').replace('Maré ', '')}
-                    </div>
+                    <div className="text-xs font-bold text-white">{buzios?.mare || 'Estável'}</div>
                   </div>
                 </div>
               </div>
 
-              {/* Trânsito na Península */}
               <div className="relative z-10 mt-4 pt-3 border-t border-white/15">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
                     <Navigation className="w-3.5 h-3.5 text-emerald-400" /> Trânsito na Península
                   </span>
-                  <span className="text-[10px] text-slate-300/70">Fonte: {buzios?.fonte || 'Open-Meteo'}</span>
+                  <a href="#bairros" className="text-[11px] text-amber-300 hover:underline font-semibold">
+                    Ver por bairro →
+                  </a>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                  <div className="p-2 rounded-xl bg-slate-950/45">
-                    <div className="text-[11px] text-slate-300">Pórtico</div>
-                    <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.portico)}`}>
+                  <div className="py-1.5 px-2 rounded-xl bg-slate-950/45">
+                    <div className="text-[10px] text-slate-300">Pórtico</div>
+                    <div className={`font-bold ${corTransito(buzios?.transito?.portico)}`}>
                       {buzios?.transito?.portico || 'Livre'}
                     </div>
                   </div>
-                  <div className="p-2 rounded-xl bg-slate-950/45">
-                    <div className="text-[11px] text-slate-300">Usina</div>
-                    <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.estrada_usina)}`}>
+                  <div className="py-1.5 px-2 rounded-xl bg-slate-950/45">
+                    <div className="text-[10px] text-slate-300">Usina</div>
+                    <div className={`font-bold ${corTransito(buzios?.transito?.estrada_usina)}`}>
                       {buzios?.transito?.estrada_usina || 'Livre'}
                     </div>
                   </div>
-                  <div className="p-2 rounded-xl bg-slate-950/45">
-                    <div className="text-[11px] text-slate-300">Centro</div>
-                    <div className={`font-bold mt-0.5 ${corTransito(buzios?.transito?.centro)}`}>
+                  <div className="py-1.5 px-2 rounded-xl bg-slate-950/45">
+                    <div className="text-[10px] text-slate-300">Centro</div>
+                    <div className={`font-bold ${corTransito(buzios?.transito?.centro)}`}>
                       {buzios?.transito?.centro || 'Livre'}
                     </div>
                   </div>
@@ -1050,37 +1065,194 @@ export default function App() {
             </div>
           </section>
 
-          {/* GRADE DE PROGRAMAÇÃO + ENQUETE */}
-          <section id="programacao" className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
-            <div className="lg:col-span-7 p-5 sm:p-6 rounded-3xl bg-[#081b2e]/90 border border-sky-500/20 flex flex-col justify-between">
+          {/* 2. NOTÍCIAS EM 3 EDITORIAS (BÚZIOS • RJ & LAGOS • BRASIL & MUNDO) */}
+          <section
+            id="noticias"
+            className={`rounded-3xl bg-gradient-to-br ${metaAtual.fundo} border ${metaAtual.borda} p-5 sm:p-6 shadow-xl transition-colors duration-500`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
               <div>
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                <h3 className="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2">
+                  <metaAtual.Icon className="w-5 h-5 text-amber-400" />
+                  {metaAtual.titulo}
+                </h3>
+                <p className="text-xs text-slate-300/80 mt-0.5">{metaAtual.sub}</p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {['buzios', 'rj', 'mundo'].map((ed) => (
+                  <button
+                    key={ed}
+                    onClick={() => setEditoria(ed)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+                      editoria === ed
+                        ? editoriaMeta[ed].corBtn
+                        : 'bg-slate-950/60 text-slate-300 hover:bg-slate-950 hover:text-white'
+                    }`}
+                  >
+                    {editoriaMeta[ed].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {noticias.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-400 mt-4 rounded-2xl bg-slate-950/40">
+                Carregando manchetes atualizadas...
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-4">
+                {/* Manchete em Destaque */}
+                {destaqueNoticia && (
+                  <article
+                    onClick={() => setNoticiaAberta(destaqueNoticia)}
+                    className="lg:col-span-5 cursor-pointer group p-5 rounded-2xl bg-slate-950/65 border border-white/10 hover:border-amber-400/50 transition flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] mb-3">
+                        <span className={`px-2.5 py-0.5 rounded-full font-bold ${metaAtual.corBadge}`}>
+                          Destaque • {destaqueNoticia.fonte || destaqueNoticia.bairro}
+                        </span>
+                        <span className="text-slate-400">{destaqueNoticia.publicado_em}</span>
+                      </div>
+                      <h4 className="text-lg sm:text-xl font-extrabold text-white group-hover:text-amber-300 transition leading-snug">
+                        {destaqueNoticia.titulo}
+                      </h4>
+                      <p className="text-xs sm:text-sm text-slate-300 mt-2.5 leading-relaxed line-clamp-3">
+                        {destaqueNoticia.resumo}
+                      </p>
+                    </div>
+                    <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs font-bold text-amber-300">
+                      <span>Ler matéria completa</span>
+                      <ExternalLink className="w-4 h-4" />
+                    </div>
+                  </article>
+                )}
+
+                {/* Grade compacta das demais notícias */}
+                <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {demaisNoticias.map((item) => (
+                    <article
+                      key={item.id}
+                      onClick={() => setNoticiaAberta(item)}
+                      className="cursor-pointer group p-4 rounded-2xl bg-slate-950/55 border border-white/10 hover:border-sky-400/50 transition flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] mb-1.5">
+                          <span className="font-semibold text-slate-300 truncate">{item.fonte || item.bairro}</span>
+                          <span className="text-slate-500 shrink-0">{item.publicado_em.split('•')[1]?.trim() || item.publicado_em}</span>
+                        </div>
+                        <h4 className="font-bold text-sm text-white group-hover:text-sky-300 transition line-clamp-2 leading-snug">
+                          {item.titulo}
+                        </h4>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between text-[11px] font-semibold text-sky-400">
+                        <span>Abrir</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* 3. GUIA DOS BAIRROS & PRAIAS (Moradores + Turistas) */}
+          <section id="bairros" className="rounded-3xl bg-[#081b2e]/90 border border-sky-500/20 p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-extrabold text-white flex items-center gap-2">
+                  <Compass className="w-5 h-5 text-sky-400" />
+                  Guia dos Bairros & Praias de Búzios
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Condições do mar, vento e dicas locais para moradores e visitantes.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {GUIA_BAIRROS.map((b) => (
+                <button
+                  key={b.id}
+                  onClick={() => setBairroGuia(b.id)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+                    bairroGuia === b.id
+                      ? 'bg-sky-400 text-slate-950 shadow'
+                      : 'bg-slate-950/65 text-slate-300 hover:bg-slate-950 hover:text-white'
+                  }`}
+                >
+                  {b.id}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-1">
+              <div className="md:col-span-8 p-5 rounded-2xl bg-slate-950/60 border border-sky-500/15 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-base sm:text-lg font-extrabold text-white">{bairroInfo.nome}</h4>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300">
+                    {bairroInfo.perfil}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                  <strong className="text-sky-300">O que fazer: </strong>
+                  {bairroInfo.oQueFazer}
+                </p>
+                <p className="text-xs text-slate-400">
+                  <strong className="text-slate-300">Ideal para: </strong>
+                  {bairroInfo.paraQuem}
+                </p>
+              </div>
+
+              <div className="md:col-span-4 grid grid-cols-3 md:grid-cols-1 gap-2.5">
+                <div className="p-3 rounded-2xl bg-slate-950/60 border border-sky-500/15 flex md:flex-row flex-col items-center justify-between gap-1">
+                  <span className="text-[11px] text-slate-400">Temperatura</span>
+                  <span className="text-base font-extrabold text-white">{climaBairro?.temperatura_c ?? 26}°C</span>
+                </div>
+                <div className="p-3 rounded-2xl bg-slate-950/60 border border-sky-500/15 flex md:flex-row flex-col items-center justify-between gap-1">
+                  <span className="text-[11px] text-slate-400">Ondas</span>
+                  <span className="text-sm font-bold text-amber-300">{climaBairro?.ondas || '0.6m • 9s'}</span>
+                </div>
+                <div className="p-3 rounded-2xl bg-slate-950/60 border border-sky-500/15 flex md:flex-row flex-col items-center justify-between gap-1">
+                  <span className="text-[11px] text-slate-400">Vento</span>
+                  <span className="text-sm font-bold text-sky-300">{climaBairro?.vento || '--'}</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 4. GRADE + COLUNA COMPACTA (MURAL, ENQUETE COMPACTA & COMERCIAL) */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-7 space-y-5">
+              {/* Grade */}
+              <div id="programacao" className="p-5 rounded-3xl bg-[#081b2e]/90 border border-sky-500/20">
+                <div className="flex items-center justify-between mb-3.5">
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
                     <Clock className="w-5 h-5 text-amber-400" />
                     Grade de Programação
                   </h3>
-                  <span className="text-xs text-slate-400">Horário de Brasília</span>
+                  <span className="text-[11px] text-slate-400">Horário de Brasília</span>
                 </div>
-
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   {programacao.map((p) => (
                     <div
                       key={p.id}
-                      className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition ${
+                      className={`p-3 rounded-2xl border flex items-center justify-between gap-3 ${
                         p.no_ar_agora
-                          ? 'bg-gradient-to-r from-amber-400/15 to-sky-500/10 border-amber-400/50'
+                          ? 'bg-gradient-to-r from-amber-400/15 to-sky-500/10 border-amber-400/45'
                           : 'bg-slate-950/55 border-sky-500/15'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="text-[11px] sm:text-xs font-mono font-bold px-2.5 py-1.5 rounded-xl bg-slate-950 text-sky-300 shrink-0">
+                        <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-slate-950 text-sky-300 shrink-0">
                           {p.horario_texto}
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-sm text-white truncate">{p.programa}</span>
                             {p.no_ar_agora && (
-                              <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 shrink-0">
+                              <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 shrink-0">
                                 No Ar
                               </span>
                             )}
@@ -1092,138 +1264,79 @@ export default function App() {
                   ))}
                 </div>
               </div>
-            </div>
 
-            <div className="lg:col-span-5 p-5 sm:p-6 rounded-3xl bg-[#081b2e]/90 border border-sky-500/20 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                    <BarChart3 className="w-5 h-5 text-sky-400" />
-                    Enquete dos Ouvintes
-                  </h3>
-                  <span className="text-xs text-slate-400">{totalVotos} votos</span>
-                </div>
-
-                {enquete && (
-                  <>
-                    <p className="text-sm font-semibold text-sky-100 mb-4">{enquete.pergunta}</p>
-                    <div className="space-y-3">
-                      {[
-                        { key: 'a', label: enquete.opcao_a, votos: enquete.votos_a },
-                        { key: 'b', label: enquete.opcao_b, votos: enquete.votos_b },
-                        { key: 'c', label: enquete.opcao_c, votos: enquete.votos_c },
-                      ].map((op) => {
-                        const percentual = pct(op.votos);
-                        return (
-                          <button
-                            key={op.key}
-                            onClick={() => votarNaEnquete(op.key)}
-                            disabled={jaVotou}
-                            className="w-full text-left relative overflow-hidden rounded-2xl bg-slate-950/75 border border-sky-500/25 hover:border-amber-400/60 p-3.5 transition active:scale-[0.99]"
-                          >
-                            <div
-                              className="absolute inset-y-0 left-0 bg-gradient-to-r from-sky-500/25 to-amber-400/20 transition-all duration-500"
-                              style={{ width: `${percentual}%` }}
-                            />
-                            <div className="relative flex items-center justify-between text-xs sm:text-sm font-semibold">
-                              <span className="text-white">{op.label}</span>
-                              <span className="text-amber-300 font-bold">{percentual}%</span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <p className="text-[11px] text-slate-400 mt-4 pt-3 border-t border-sky-500/15">
-                {jaVotou ? 'Seu voto já foi computado nesta enquete.' : 'Toque em uma opção para participar ao vivo.'}
-              </p>
-            </div>
-          </section>
-
-          {/* NOTÍCIAS DE BÚZIOS + MURAL AO VIVO */}
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
-            <div id="noticias" className="lg:col-span-7 p-5 sm:p-6 rounded-3xl bg-[#081b2e]/90 border border-sky-500/20 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-sky-500/15">
-                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <Newspaper className="w-5 h-5 text-amber-400" />
-                  Notícias de Búzios
-                </h3>
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                  {['Todos', 'Búzios', 'Centro', 'Geribá', 'Manguinhos', 'Tucuns', 'Rasa'].map((b) => (
-                    <button
-                      key={b}
-                      onClick={() => setBairroFiltro(b)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition shrink-0 ${
-                        bairroFiltro === b
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'bg-slate-950/70 text-slate-300 hover:bg-sky-900/60'
-                      }`}
-                    >
-                      {b}
-                    </button>
-                  ))}
+              {/* Espaço Comercial compacto */}
+              <div id="comercial" className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-500/15 to-sky-500/10 border border-amber-400/30 flex items-start gap-3">
+                <Megaphone className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="text-sm font-bold text-amber-300">Espaço Comercial & Parceiros Locais</h4>
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                    Divulgue sua empresa na programação ao vivo e no portal da Rádio Líder Búzios com spots nos programas e destaque no guia dos bairros.
+                  </p>
                 </div>
               </div>
+            </div>
 
-              {noticias.length === 0 ? (
-                <div className="p-8 text-center text-sm text-slate-400 rounded-2xl bg-slate-950/50">
-                  Nenhuma notícia encontrada para este filtro no momento.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {noticias.slice(0, 6).map((item) => (
-                    <article
-                      key={item.id}
-                      onClick={() => setNoticiaAberta(item)}
-                      className="cursor-pointer group p-4 rounded-2xl bg-slate-950/65 border border-sky-500/20 hover:border-amber-400/60 hover:bg-slate-950 transition flex flex-col justify-between min-h-[168px]"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between text-[11px] mb-2">
-                          <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 font-semibold">
-                            {item.bairro}
-                          </span>
-                          <span className="text-slate-400">{item.publicado_em}</span>
-                        </div>
-                        <h4 className="font-bold text-sm text-white group-hover:text-amber-300 transition line-clamp-2 leading-snug">
-                          {item.titulo}
-                        </h4>
-                        <p className="text-xs text-slate-300 mt-1.5 line-clamp-2 leading-relaxed">
-                          {item.resumo}
-                        </p>
-                      </div>
-
-                      <div className="mt-3 pt-2.5 border-t border-sky-500/15 flex items-center justify-between text-[11px] font-semibold text-sky-400 group-hover:text-amber-300">
-                        <span>Ler notícia completa</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </div>
-                    </article>
-                  ))}
+            <div className="lg:col-span-5 space-y-5">
+              {/* Enquete COMPACTA */}
+              {enquete && (
+                <div className="p-4 rounded-3xl bg-[#081b2e]/90 border border-sky-500/20">
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+                      <BarChart3 className="w-4 h-4 text-sky-400" />
+                      Enquete Rápida
+                    </h3>
+                    <span className="text-[11px] text-slate-400">{totalVotos} votos</span>
+                  </div>
+                  <p className="text-xs font-semibold text-sky-100 mb-2.5">{enquete.pergunta}</p>
+                  <div className="space-y-1.5">
+                    {[
+                      { key: 'a', label: enquete.opcao_a, votos: enquete.votos_a },
+                      { key: 'b', label: enquete.opcao_b, votos: enquete.votos_b },
+                      { key: 'c', label: enquete.opcao_c, votos: enquete.votos_c },
+                    ].map((op) => {
+                      const percentual = pct(op.votos);
+                      return (
+                        <button
+                          key={op.key}
+                          onClick={() => votarNaEnquete(op.key)}
+                          disabled={jaVotou}
+                          className="w-full text-left relative overflow-hidden rounded-xl bg-slate-950/75 border border-sky-500/20 hover:border-amber-400/50 px-3 py-2 transition"
+                        >
+                          <div
+                            className="absolute inset-y-0 left-0 bg-gradient-to-r from-sky-500/25 to-amber-400/20 transition-all duration-500"
+                            style={{ width: `${percentual}%` }}
+                          />
+                          <div className="relative flex items-center justify-between text-xs font-semibold">
+                            <span className="text-white truncate">{op.label}</span>
+                            <span className="text-amber-300 font-bold ml-2 shrink-0">{percentual}%</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
-            </div>
 
-            <div id="mural" className="lg:col-span-5 space-y-5 sm:space-y-6">
-              <div className="p-5 sm:p-6 rounded-3xl bg-[#081b2e]/90 border border-sky-500/25">
-                <h3 className="text-base sm:text-lg font-bold text-white mb-1">Mural Ao Vivo no Estúdio</h3>
-                <p className="text-xs text-slate-400 mb-4">Mande seu alô ou peça sua música direto para o locutor.</p>
+              {/* Mural Ao Vivo */}
+              <div id="mural" className="p-5 rounded-3xl bg-[#081b2e]/90 border border-sky-500/25">
+                <h3 className="text-base font-bold text-white">Mural Ao Vivo no Estúdio</h3>
+                <p className="text-xs text-slate-400 mb-3">Mande seu alô ou peça sua música.</p>
 
-                <form onSubmit={handleEnviarRecado} className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2.5">
+                <form onSubmit={handleEnviarRecado} className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2">
                     <input
                       type="text"
                       placeholder="Seu nome"
                       value={nome}
                       onChange={(e) => setNome(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/85 border border-sky-500/25 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950/85 border border-sky-500/25 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                       required
                     />
                     <select
                       value={bairro}
                       onChange={(e) => setBairro(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/85 border border-sky-500/25 text-sm text-white focus:outline-none focus:border-amber-400"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950/85 border border-sky-500/25 text-xs text-white focus:outline-none focus:border-amber-400"
                     >
                       <option value="Centro">Centro</option>
                       <option value="Geribá">Geribá</option>
@@ -1232,7 +1345,7 @@ export default function App() {
                       <option value="Tucuns">Tucuns</option>
                       <option value="Cem Braças">Cem Braças</option>
                       <option value="Rasa">Rasa</option>
-                      <option value="Visitante">Visitante / Turista</option>
+                      <option value="Visitante">Visitante</option>
                     </select>
                   </div>
 
@@ -1242,41 +1355,31 @@ export default function App() {
                       placeholder="Escreva seu recado..."
                       value={mensagem}
                       onChange={(e) => setMensagem(e.target.value)}
-                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950/85 border border-sky-500/25 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                      className="flex-1 px-3 py-2 rounded-xl bg-slate-950/85 border border-sky-500/25 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                       required
                     />
                     <button
                       type="submit"
                       disabled={enviando}
-                      className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-bold text-sm flex items-center gap-1.5 transition shrink-0"
+                      className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center gap-1 transition shrink-0"
                     >
-                      <Send className="w-4 h-4" />
+                      <Send className="w-3.5 h-3.5" />
                       <span>Enviar</span>
                     </button>
                   </div>
                 </form>
 
-                <div className="mt-4 space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                <div className="mt-3 space-y-2 max-h-52 overflow-y-auto pr-1">
                   {recados.map((r) => (
-                    <div key={r.id} className="p-3 rounded-2xl bg-slate-950/65 border border-sky-500/15 text-sm">
-                      <div className="flex items-center justify-between text-xs mb-1">
+                    <div key={r.id} className="p-2.5 rounded-xl bg-slate-950/65 border border-sky-500/15 text-xs">
+                      <div className="flex items-center justify-between text-[11px] mb-0.5">
                         <span className="font-bold text-amber-300">{r.nome} • {r.bairro}</span>
                         <span className="text-slate-500">{r.hora}</span>
                       </div>
-                      <p className="text-slate-200 text-xs sm:text-sm">{r.mensagem}</p>
+                      <p className="text-slate-200">{r.mensagem}</p>
                     </div>
                   ))}
                 </div>
-              </div>
-
-              <div id="comercial" className="p-5 rounded-3xl bg-gradient-to-r from-amber-500/15 to-sky-500/15 border border-amber-400/30">
-                <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">
-                  <Megaphone className="w-4 h-4" />
-                  Espaço Comercial & Parceiros Locais
-                </div>
-                <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
-                  Divulgue sua empresa na programação ao vivo e no portal digital da Rádio Líder Búzios com spots nos programas e destaque no guia comercial.
-                </p>
               </div>
             </div>
           </section>
@@ -1285,16 +1388,14 @@ export default function App() {
 
       {/* ROTA 2: MESA DE CONTROLE DO ESTÚDIO */}
       {rota === 'estudio' && (
-        <main className="max-w-5xl mx-auto px-3.5 sm:px-4 pt-6 sm:pt-8 space-y-6">
+        <main className="max-w-5xl mx-auto px-3.5 sm:px-4 pt-6 space-y-6">
           {!autenticado ? (
             <div className="max-w-md mx-auto p-6 rounded-3xl bg-[#081b2e] border border-sky-500/30 shadow-xl">
               <div className="w-12 h-12 rounded-2xl bg-amber-400/15 text-amber-400 flex items-center justify-center mb-4">
                 <Lock className="w-6 h-6" />
               </div>
               <h2 className="text-xl font-bold text-white">Acesso à Mesa do Estúdio</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Digite o PIN de operação da Rádio Líder Búzios.
-              </p>
+              <p className="text-xs text-slate-400 mt-1">Digite o PIN de operação da Rádio Líder Búzios.</p>
               {erroPin && <p className="text-xs text-red-400 mt-2">{erroPin}</p>}
               <form onSubmit={entrarMesa} className="mt-4 space-y-3">
                 <input
@@ -1322,7 +1423,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* Upload de Foto Real de Búzios para o Topo do Site */}
               <div className="p-5 sm:p-6 rounded-3xl bg-[#081b2e] border border-sky-500/30 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
@@ -1330,18 +1430,16 @@ export default function App() {
                     Foto Real de Capa de Búzios
                   </h2>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Envie uma foto real sua da Orla Bardot, Geribá ou Rua das Pedras para exibir no topo do portal.
+                    Envie uma foto real da Orla Bardot, Geribá ou Rua das Pedras para o topo do portal.
                   </p>
                 </div>
-
                 <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center gap-2 transition">
                   <Upload className="w-4 h-4" />
-                  Enviar Foto Real de Búzios (.jpg / .png)
+                  Enviar Foto (.jpg / .png)
                   <input type="file" accept="image/*" className="hidden" onChange={handleUploadCapa} />
                 </label>
               </div>
 
-              {/* Seletor de Fonte: AutoDJ Nuvem vs Mesa Física Edson Ramos */}
               <div className="p-5 sm:p-6 rounded-3xl bg-[#081b2e] border border-sky-500/30 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -1350,7 +1448,7 @@ export default function App() {
                       Modo de Operação da Emissora
                     </h2>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Alterne entre a programação 24h no servidor ou o sinal ao vivo vindo da mesa física de som.
+                      Alterne entre AutoDJ 24h na nuvem ou o sinal ao vivo da mesa física.
                     </p>
                   </div>
 
@@ -1359,23 +1457,19 @@ export default function App() {
                       type="button"
                       onClick={() => alternarFonteTransmissao('autodj')}
                       className={`px-3.5 py-2 rounded-lg text-xs font-bold transition ${
-                        fonteAtiva === 'autodj'
-                          ? 'bg-sky-400 text-slate-950'
-                          : 'text-slate-300 hover:text-white'
+                        fonteAtiva === 'autodj' ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      AutoDJ Nuvem (24h)
+                      AutoDJ Nuvem
                     </button>
                     <button
                       type="button"
                       onClick={() => alternarFonteTransmissao('mesa_externa')}
                       className={`px-3.5 py-2 rounded-lg text-xs font-bold transition ${
-                        fonteAtiva === 'mesa_externa'
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'text-slate-300 hover:text-white'
+                        fonteAtiva === 'mesa_externa' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      Mesa Física / Edson Ramos
+                      Mesa Física
                     </button>
                   </div>
                 </div>
@@ -1402,35 +1496,14 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1 text-xs">
-                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-sky-500/15">
-                    <span className="block text-[10px] uppercase text-slate-400">Servidor / Host</span>
-                    <span className="font-mono font-bold text-sky-300">{window.location.hostname}</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-sky-500/15">
-                    <span className="block text-[10px] uppercase text-slate-400">Porta Icecast</span>
-                    <span className="font-mono font-bold text-sky-300">8000</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-sky-500/15">
-                    <span className="block text-[10px] uppercase text-slate-400">Mountpoint</span>
-                    <span className="font-mono font-bold text-amber-300">/ao-vivo.mp3</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-sky-500/15">
-                    <span className="block text-[10px] uppercase text-slate-400">Formato</span>
-                    <span className="font-mono font-bold text-emerald-300">MP3 • 128/192 kbps</span>
-                  </div>
-                </div>
               </div>
 
-              {/* Mesa de Som Local: AutoDJ + Microfone Web */}
               <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-[#081b2e] to-[#0f2944] border border-sky-500/30 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-sky-500/20">
                   <div>
                     <span className="text-[11px] font-bold uppercase tracking-wider text-sky-400">Deck Musical (AutoDJ)</span>
                     <p className="text-base font-bold text-white mt-0.5">{status?.tocando_agora || 'Carregando faixa...'}</p>
                   </div>
-
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
@@ -1438,7 +1511,7 @@ export default function App() {
                       className="px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-900 text-sky-300 border border-sky-500/30 text-xs font-bold flex items-center gap-1.5 transition"
                     >
                       {autoDjPausado ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-                      {autoDjPausado ? 'Retomar Música' : 'Pausar Música'}
+                      {autoDjPausado ? 'Retomar' : 'Pausar'}
                     </button>
                     <button
                       type="button"
@@ -1446,7 +1519,7 @@ export default function App() {
                       className="px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-900 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 transition"
                     >
                       <SkipForward className="w-4 h-4" />
-                      Próxima Faixa
+                      Próxima
                     </button>
                   </div>
                 </div>
@@ -1455,183 +1528,77 @@ export default function App() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className={`w-3 h-3 rounded-full ${micAtivo ? 'bg-red-500 animate-ping' : 'bg-slate-600'}`} />
-                      <h2 className="text-base sm:text-lg font-bold text-white">Microfone Rápido via Navegador</h2>
+                      <h2 className="text-base font-bold text-white">Microfone via Navegador</h2>
                     </div>
-                    <p className="text-xs text-slate-300 mt-1">
-                      {micAtivo
-                        ? 'Microfone NO AR! Voz ativa com filtro vocal e música reduzida.'
-                        : 'Use para boletins rápidos sem mesa física, com filtro passa-alta e noise gate.'}
-                    </p>
-                    {erroMic && <p className="text-xs text-amber-300 mt-1.5">{erroMic}</p>}
-
-                    <div className="mt-3 w-64 max-w-full h-2.5 rounded-full bg-slate-950 overflow-hidden border border-sky-500/30">
+                    {erroMic && <p className="text-xs text-amber-300 mt-1">{erroMic}</p>}
+                    <div className="mt-2.5 w-64 max-w-full h-2.5 rounded-full bg-slate-950 overflow-hidden border border-sky-500/30">
                       <div
                         className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-75"
                         style={{ width: `${nivelMic}%` }}
                       />
                     </div>
                   </div>
-
                   <button
                     type="button"
                     onClick={micAtivo ? () => pararMicrofone(false) : iniciarMicrofone}
-                    className={`w-full sm:w-auto justify-center px-5 py-3 rounded-2xl font-bold text-sm flex items-center gap-2 shadow-lg transition shrink-0 ${
-                      micAtivo
-                        ? 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/30'
-                        : 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-emerald-400/20'
+                    className={`w-full sm:w-auto justify-center px-5 py-3 rounded-2xl font-bold text-sm flex items-center gap-2 transition ${
+                      micAtivo ? 'bg-red-600 hover:bg-red-500 text-white' : 'bg-emerald-400 hover:bg-emerald-300 text-slate-950'
                     }`}
                   >
-                    {micAtivo ? (
-                      <>
-                        <MicOff className="w-5 h-5" />
-                        Fechar Microfone
-                      </>
-                    ) : (
-                      <>
-                        <Mic className="w-5 h-5" />
-                        Abrir Microfone Ao Vivo
-                      </>
-                    )}
+                    {micAtivo ? <><MicOff className="w-5 h-5" /> Fechar Mic</> : <><Mic className="w-5 h-5" /> Abrir Microfone</>}
                   </button>
                 </div>
               </div>
 
-              {/* Gerenciador de Acervo MP3 (Músicas & Vinhetas) */}
               <div className="p-5 sm:p-6 rounded-3xl bg-[#081b2e] border border-sky-500/25 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                      <Music className="w-5 h-5 text-sky-400" />
-                      Acervo do AutoDJ (Músicas & Vinhetas MP3)
-                    </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Envie músicas e vinhetas direto para a programação (1 vinheta a cada 2 músicas).
-                    </p>
-                  </div>
-
+                  <h2 className="text-base font-bold text-white flex items-center gap-2">
+                    <Music className="w-5 h-5 text-sky-400" />
+                    Acervo MP3 (Músicas & Vinhetas)
+                  </h2>
                   <div className="flex flex-wrap gap-2">
                     <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition">
                       <Upload className="w-4 h-4" />
-                      {enviandoMp3 ? 'Enviando...' : 'Subir Música (.mp3)'}
+                      {enviandoMp3 ? 'Enviando...' : 'Subir Música'}
                       <input type="file" accept=".mp3,audio/mpeg" className="hidden" onChange={(e) => handleUploadMp3(e, 'musicas')} />
                     </label>
                     <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition">
                       <Upload className="w-4 h-4" />
-                      {enviandoMp3 ? 'Enviando...' : 'Subir Vinheta (.mp3)'}
+                      {enviandoMp3 ? 'Enviando...' : 'Subir Vinheta'}
                       <input type="file" accept=".mp3,audio/mpeg" className="hidden" onChange={(e) => handleUploadMp3(e, 'vinhetas')} />
                     </label>
                   </div>
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                  <div className="p-4 rounded-2xl bg-slate-950/60 border border-sky-500/15">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-sky-300 mb-2">
-                      Músicas na Programação ({acervo.musicas.length})
-                    </h3>
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                      {acervo.musicas.map((m) => (
-                        <div key={m} className="flex items-center justify-between gap-2 text-xs p-2 rounded-lg bg-slate-900/80">
-                          <span className="truncate text-slate-200">{m}</span>
-                          <button type="button" onClick={() => removerMp3('musicas', m)} className="text-red-400 hover:text-red-300 shrink-0">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-sky-500/15 max-h-40 overflow-y-auto space-y-1.5">
+                    {acervo.musicas.map((m) => (
+                      <div key={m} className="flex items-center justify-between gap-2 text-xs p-1.5 rounded-lg bg-slate-900/80">
+                        <span className="truncate text-slate-200">{m}</span>
+                        <button type="button" onClick={() => removerMp3('musicas', m)} className="text-red-400 shrink-0"><Trash2 className="w-3.5 h-3.5" /></button>
+                      </div>
+                    ))}
                   </div>
-
-                  <div className="p-4 rounded-2xl bg-slate-950/60 border border-sky-500/15">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-2">
-                      Vinhetas & Plástica ({acervo.vinhetas.length})
-                    </h3>
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                      {acervo.vinhetas.length === 0 ? (
-                        <p className="text-xs text-slate-500">Nenhuma vinheta enviada ainda.</p>
-                      ) : (
-                        acervo.vinhetas.map((v) => (
-                          <div key={v} className="flex items-center justify-between gap-2 text-xs p-2 rounded-lg bg-slate-900/80">
-                            <span className="truncate text-slate-200">{v}</span>
-                            <button type="button" onClick={() => removerMp3('vinhetas', v)} className="text-red-400 hover:text-red-300 shrink-0">
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))
-                      )}
-                    </div>
+                  <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-sky-500/15 max-h-40 overflow-y-auto space-y-1.5">
+                    {acervo.vinhetas.length === 0 ? (
+                      <p className="text-xs text-slate-500">Nenhuma vinheta ainda.</p>
+                    ) : (
+                      acervo.vinhetas.map((v) => (
+                        <div key={v} className="flex items-center justify-between gap-2 text-xs p-1.5 rounded-lg bg-slate-900/80">
+                          <span className="truncate text-slate-200">{v}</span>
+                          <button type="button" onClick={() => removerMp3('vinhetas', v)} className="text-red-400 shrink-0"><Trash2 className="w-3.5 h-3.5" /></button>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
 
-              {/* Controle No Ar */}
-              <form onSubmit={salvarStatusNoAr} className="p-5 sm:p-6 rounded-3xl bg-[#081b2e] border border-sky-500/25 space-y-4">
-                <h2 className="text-base sm:text-lg font-bold text-white">Identificação do Programa No Ar</h2>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Programa Atual</label>
-                    <input
-                      type="text"
-                      value={formStatus.programa_atual}
-                      onChange={(e) => setFormStatus({ ...formStatus, programa_atual: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Locutor / Estúdio</label>
-                    <input
-                      type="text"
-                      value={formStatus.locutor}
-                      onChange={(e) => setFormStatus({ ...formStatus, locutor: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Slogan / Destaque</label>
-                    <input
-                      type="text"
-                      value={formStatus.tocando_agora}
-                      onChange={(e) => setFormStatus({ ...formStatus, tocando_agora: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Identificação de Frequência</label>
-                    <input
-                      type="text"
-                      value={formStatus.frequencia}
-                      onChange={(e) => setFormStatus({ ...formStatus, frequencia: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition"
-                >
-                  Atualizar Identificação No Ar
-                </button>
-              </form>
-
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <form onSubmit={publicarNoticia} className="p-5 sm:p-6 rounded-3xl bg-[#081b2e] border border-sky-500/25 space-y-3">
-                  <h3 className="text-base font-bold text-white">Publicar Notícia Extra</h3>
-                  <select
-                    value={novaNoticia.bairro}
-                    onChange={(e) => setNovaNoticia({ ...novaNoticia, bairro: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
-                  >
-                    <option value="Búzios">Búzios (Geral)</option>
-                    <option value="Centro">Centro</option>
-                    <option value="Geribá">Geribá</option>
-                    <option value="Manguinhos">Manguinhos</option>
-                    <option value="Tucuns">Tucuns</option>
-                    <option value="Cem Braças">Cem Braças</option>
-                    <option value="Rasa">Rasa</option>
-                  </select>
+                <form onSubmit={publicarNoticia} className="p-5 rounded-3xl bg-[#081b2e] border border-sky-500/25 space-y-3">
+                  <h3 className="text-base font-bold text-white">Publicar Notícia Municipal</h3>
                   <input
                     type="text"
-                    placeholder="Manchete da notícia"
+                    placeholder="Manchete"
                     value={novaNoticia.titulo}
                     onChange={(e) => setNovaNoticia({ ...novaNoticia, titulo: e.target.value })}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
@@ -1639,7 +1606,7 @@ export default function App() {
                   />
                   <textarea
                     rows="3"
-                    placeholder="Resumo da notícia..."
+                    placeholder="Resumo..."
                     value={novaNoticia.resumo}
                     onChange={(e) => setNovaNoticia({ ...novaNoticia, resumo: e.target.value })}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
@@ -1647,114 +1614,74 @@ export default function App() {
                   />
                   <input
                     type="url"
-                    placeholder="Link da matéria completa (opcional)"
+                    placeholder="Link da matéria (opcional)"
                     value={novaNoticia.url}
                     onChange={(e) => setNovaNoticia({ ...novaNoticia, url: e.target.value })}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
                   />
-                  <button
-                    type="submit"
-                    className="px-4 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-sm transition"
-                  >
-                    Publicar no Portal
-                  </button>
-
-                  <div className="pt-3 border-t border-sky-500/15 space-y-2 max-h-40 overflow-y-auto">
-                    {noticias.map((n) => (
-                      <div key={n.id} className="flex items-center justify-between gap-2 text-xs p-2 rounded-lg bg-slate-950/60">
-                        <span className="truncate text-slate-200">[{n.bairro}] {n.titulo}</span>
-                        <button type="button" onClick={() => apagarNoticia(n.id)} className="text-red-400 hover:text-red-300 shrink-0">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
+                  <button type="submit" className="px-4 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-xs">Publicar</button>
                 </form>
 
-                <div className="space-y-6">
-                  <form onSubmit={salvarNovaEnquete} className="p-5 sm:p-6 rounded-3xl bg-[#081b2e] border border-sky-500/25 space-y-3">
-                    <h3 className="text-base font-bold text-white">Lançar Nova Enquete</h3>
-                    <input
-                      type="text"
-                      placeholder="Pergunta da enquete..."
-                      value={novaEnquete.pergunta}
-                      onChange={(e) => setNovaEnquete({ ...novaEnquete, pergunta: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
-                      required
-                    />
-                    <input
-                      type="text"
-                      placeholder="Opção A"
-                      value={novaEnquete.opcao_a}
-                      onChange={(e) => setNovaEnquete({ ...novaEnquete, opcao_a: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
-                      required
-                    />
-                    <input
-                      type="text"
-                      placeholder="Opção B"
-                      value={novaEnquete.opcao_b}
-                      onChange={(e) => setNovaEnquete({ ...novaEnquete, opcao_b: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
-                      required
-                    />
-                    <input
-                      type="text"
-                      placeholder="Opção C"
-                      value={novaEnquete.opcao_c}
-                      onChange={(e) => setNovaEnquete({ ...novaEnquete, opcao_c: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
-                    />
-                    <button
-                      type="submit"
-                      className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition"
-                    >
-                      Publicar Enquete (Zera Votos)
-                    </button>
-                  </form>
-
-                  <div className="p-5 sm:p-6 rounded-3xl bg-[#081b2e] border border-sky-500/25 space-y-3">
-                    <h3 className="text-base font-bold text-white">Moderação do Mural ({recados.length})</h3>
-                    <div className="space-y-2 max-h-48 overflow-y-auto">
-                      {recados.map((r) => (
-                        <div key={r.id} className="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-slate-950/60 text-xs">
-                          <div>
-                            <span className="font-bold text-amber-300">{r.nome} ({r.bairro}): </span>
-                            <span className="text-slate-200">{r.mensagem}</span>
-                          </div>
-                          <button onClick={() => apagarRecado(r.id)} className="text-red-400 hover:text-red-300 shrink-0">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
+                <form onSubmit={salvarNovaEnquete} className="p-5 rounded-3xl bg-[#081b2e] border border-sky-500/25 space-y-3">
+                  <h3 className="text-base font-bold text-white">Nova Enquete</h3>
+                  <input
+                    type="text"
+                    placeholder="Pergunta..."
+                    value={novaEnquete.pergunta}
+                    onChange={(e) => setNovaEnquete({ ...novaEnquete, pergunta: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Opção A"
+                    value={novaEnquete.opcao_a}
+                    onChange={(e) => setNovaEnquete({ ...novaEnquete, opcao_a: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Opção B"
+                    value={novaEnquete.opcao_b}
+                    onChange={(e) => setNovaEnquete({ ...novaEnquete, opcao_b: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Opção C"
+                    value={novaEnquete.opcao_c}
+                    onChange={(e) => setNovaEnquete({ ...novaEnquete, opcao_c: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-sky-500/25 text-sm text-white"
+                  />
+                  <button type="submit" className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs">Lançar Enquete</button>
+                </form>
               </div>
             </>
           )}
         </main>
       )}
 
-      {/* PLAYER FIXO + BARRA DE NAVEGAÇÃO RÁPIDA MOBILE */}
+      {/* PLAYER FIXO + BARRA MOBILE */}
       <footer className="fixed bottom-0 inset-x-0 z-40 bg-[#030a12]/95 backdrop-blur-xl border-t border-sky-500/25 pb-safe">
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={togglePlay}
-              className="w-11 h-11 rounded-full bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 flex items-center justify-center shrink-0 transition shadow-md shadow-amber-400/25"
+              className="w-10 h-10 rounded-full bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 flex items-center justify-center shrink-0 transition"
               aria-label={isPlaying ? 'Pausar rádio' : 'Ouvir rádio ao vivo'}
             >
-              {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+              {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
             </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
-                <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-amber-400 truncate">
+              <div className="flex items-center gap-1.5">
+                <span className="inline-block w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shrink-0" />
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 truncate">
                   {status?.programa_atual || 'Ao Vivo'}
                 </span>
               </div>
-              <p className="text-xs sm:text-sm font-semibold text-white truncate">
+              <p className="text-xs font-semibold text-white truncate">
                 {status?.tocando_agora || 'Rádio Líder Búzios'}
               </p>
             </div>
@@ -1764,15 +1691,14 @@ export default function App() {
             {rota === 'portal' && (
               <button
                 onClick={() => setModoEstudio(modoEstudio === 'audio' ? 'camera' : 'audio')}
-                className="px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-xs font-semibold text-sky-200 border border-sky-400/30 transition"
+                className="px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-xs font-semibold text-sky-200 border border-sky-400/30"
               >
                 {modoEstudio === 'audio' ? 'Câmera' : 'Áudio'}
               </button>
             )}
-
             <div className="hidden sm:flex items-center gap-2">
               <button onClick={toggleMute} className="text-slate-300 hover:text-white">
-                {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+                {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
               <input
                 type="range"
@@ -1787,13 +1713,12 @@ export default function App() {
           </div>
         </div>
 
-        {/* Barra de atalhos rápida exclusiva para celular */}
         {rota === 'portal' && (
           <nav className="md:hidden grid grid-cols-4 border-t border-sky-500/15 bg-[#02080f] text-[11px] font-semibold">
             {[
               { id: 'estudio', href: '#estudio', label: 'Ao Vivo', Icon: Radio },
-              { id: 'clima', href: '#clima', label: 'Clima', Icon: CloudRain },
               { id: 'noticias', href: '#noticias', label: 'Notícias', Icon: Newspaper },
+              { id: 'bairros', href: '#bairros', label: 'Bairros', Icon: Compass },
               { id: 'mural', href: '#mural', label: 'Mural', Icon: MessageSquare },
             ].map(({ id, href, label, Icon }) => (
               <a
@@ -1801,7 +1726,7 @@ export default function App() {
                 href={href}
                 onClick={() => setAbaMobile(id)}
                 className={`py-2 flex flex-col items-center justify-center gap-0.5 transition ${
-                  abaMobile === id ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200'
+                  abaMobile === id ? 'text-amber-400' : 'text-slate-400'
                 }`}
               >
                 <Icon className="w-4 h-4" />

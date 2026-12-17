@@ -12,9 +12,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from .database import get_connection, init_db
+from .database import get_conn, init_db
 
-app = FastAPI(title="Rádio Líder Búzios API", version="2.2.0")
+app = FastAPI(title="Rádio Líder Búzios API", version="3.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -48,7 +48,11 @@ ESTADO_MESA = {
 ouvintes_mic: set[WebSocket] = set()
 
 _CACHE_CLIMA = {"ts": 0.0, "dados": None}
-_CACHE_RSS = {"ts": 0.0, "itens": []}
+_CACHE_RSS = {
+    "buzios": {"ts": 0.0, "itens": []},
+    "rj": {"ts": 0.0, "itens": []},
+    "mundo": {"ts": 0.0, "itens": []},
+}
 
 
 class RecadoIn(BaseModel):
@@ -134,11 +138,10 @@ def _formatar_nome_faixa(arquivo: Path, tipo: str) -> str:
 
 
 def _traduzir_wmo(code: int) -> tuple[str, str]:
-    # Retorna (descricao, categoria_visual: sol | parcialmente_nublado | nublado | chuva | tempestade)
     if code == 0:
-        return ("Céu limpo e sol", "sol")
+        return ("Céu limpo", "sol")
     if code in (1, 2):
-        return ("Sol com poucas nuvens", "parcialmente_nublado")
+        return ("Poucas nuvens", "parcialmente_nublado")
     if code == 3:
         return ("Céu nublado", "nublado")
     if code in (45, 48):
@@ -146,7 +149,7 @@ def _traduzir_wmo(code: int) -> tuple[str, str]:
     if code in (51, 53, 55, 61, 63, 65, 80, 81, 82):
         return ("Pancadas de chuva", "chuva")
     if code in (95, 96, 99):
-        return ("Trovoadas na península", "tempestade")
+        return ("Trovoadas", "tempestade")
     return ("Tempo firme", "parcialmente_nublado")
 
 
@@ -160,11 +163,11 @@ def _calcular_mare_aproximada() -> str:
     hora = datetime.now().hour + datetime.now().minute / 60.0
     ciclo = (hora % 12.4) / 12.4
     if ciclo < 0.25:
-        return "Subindo (Enchente)"
+        return "Enchente"
     if ciclo < 0.50:
         return "Maré Alta"
     if ciclo < 0.75:
-        return "Descendo (Vazante)"
+        return "Vazante"
     return "Maré Baixa"
 
 
@@ -215,7 +218,7 @@ def _consultar_clima_real() -> dict:
             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day"
             "&timezone=America%2FSao_Paulo"
         )
-        req = urllib.request.Request(url_clima, headers={"User-Agent": "RadioLiderBuzios/2.2"})
+        req = urllib.request.Request(url_clima, headers={"User-Agent": "RadioLiderBuzios/3.0"})
         with urllib.request.urlopen(req, timeout=6) as resp:
             clima_json = __import__("json").loads(resp.read().decode("utf-8"))
 
@@ -239,7 +242,7 @@ def _consultar_clima_real() -> dict:
                 "&current=wave_height,wave_period"
                 "&timezone=America%2FSao_Paulo"
             )
-            req_m = urllib.request.Request(url_mar, headers={"User-Agent": "RadioLiderBuzios/2.2"})
+            req_m = urllib.request.Request(url_mar, headers={"User-Agent": "RadioLiderBuzios/3.0"})
             with urllib.request.urlopen(req_m, timeout=5) as resp_m:
                 mar_json = __import__("json").loads(resp_m.read().decode("utf-8"))
                 m_cur = mar_json.get("current", {})
@@ -273,6 +276,7 @@ def _consultar_clima_real() -> dict:
             "atualizado_em": agora.strftime("%H:%M"),
             "temperatura_c": round(temp_base),
             "sensacao_c": round(sens_base),
+            "umidade": umid_base,
             "condicao": condicao_txt,
             "categoria_clima": categoria_clima,
             "is_day": is_day,
@@ -294,7 +298,7 @@ def _consultar_clima_real() -> dict:
                 "temperatura_c": 26,
                 "sensacao_c": 28,
                 "umidade": 70,
-                "condicao": "Parcialmente nublado",
+                "condicao": "Poucas nuvens",
                 "categoria_clima": "parcialmente_nublado",
                 "is_day": is_day,
                 "vento": "NE 16 km/h",
@@ -307,7 +311,8 @@ def _consultar_clima_real() -> dict:
             "atualizado_em": agora.strftime("%H:%M"),
             "temperatura_c": 26,
             "sensacao_c": 28,
-            "condicao": "Parcialmente nublado",
+            "umidade": 70,
+            "condicao": "Poucas nuvens",
             "categoria_clima": "parcialmente_nublado",
             "is_day": is_day,
             "vento": "NE 16 km/h",
@@ -319,44 +324,35 @@ def _consultar_clima_real() -> dict:
         }
 
 
-def _detectar_bairro_noticia(texto: str) -> str:
-    t = texto.lower()
-    if "gerib" in t:
-        return "Geribá"
-    if "manguinhos" in t or "porto da barra" in t:
-        return "Manguinhos"
-    if "tucuns" in t:
-        return "Tucuns"
-    if "rasa" in t or "marina" in t:
-        return "Rasa"
-    if "cem bra" in t:
-        return "Cem Braças"
-    if "ferradura" in t:
-        return "Ferradura"
-    if "orla bardot" in t or "rua das pedras" in t or "centro" in t or "prefeitura" in t:
-        return "Centro"
-    return "Búzios"
+def _buscar_rss_por_editoria(editoria: str) -> list[dict]:
+    if editoria not in _CACHE_RSS:
+        editoria = "buzios"
 
-
-def _buscar_noticias_rss_buzios() -> list[dict]:
     agora_ts = time.time()
-    if _CACHE_RSS["itens"] and (agora_ts - _CACHE_RSS["ts"] < 900):
-        return _CACHE_RSS["itens"]
+    cache = _CACHE_RSS[editoria]
+    if cache["itens"] and (agora_ts - cache["ts"] < 900):
+        return cache["itens"]
 
-    rss_url = "https://news.google.com/rss/search?q=%22Arma%C3%A7%C3%A3o+dos+B%C3%BAzios%22+OR+%22B%C3%BAzios%22+RJ&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+    queries = {
+        "buzios": "https://news.google.com/rss/search?q=%22Arma%C3%A7%C3%A3o+dos+B%C3%BAzios%22+OR+%22B%C3%BAzios%22+RJ&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "rj": "https://news.google.com/rss/search?q=%22Regi%C3%A3o+dos+Lagos%22+OR+%22Cabo+Frio%22+OR+%22Arraial+do+Cabo%22+OR+%22Rio+de+Janeiro%22+RJ&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "mundo": "https://news.google.com/rss?hl=pt-BR&gl=BR&ceid=BR:pt-419",
+    }
+
+    rss_url = queries[editoria]
     itens_coletados = []
     try:
-        req = urllib.request.Request(rss_url, headers={"User-Agent": "RadioLiderBuzios/2.2"})
+        req = urllib.request.Request(rss_url, headers={"User-Agent": "RadioLiderBuzios/3.0"})
         with urllib.request.urlopen(req, timeout=7) as resp:
             xml_bytes = resp.read()
 
         root = ET.fromstring(xml_bytes)
-        for idx, item in enumerate(root.findall(".//item")[:14]):
+        for idx, item in enumerate(root.findall(".//item")[:10]):
             titulo_raw = (item.findtext("title") or "").strip()
             link = (item.findtext("link") or "").strip()
             desc_raw = (item.findtext("description") or "").strip()
 
-            fonte = "Portal Regional"
+            fonte = "Portal"
             if " - " in titulo_raw:
                 partes = titulo_raw.rsplit(" - ", 1)
                 titulo_limpo = partes[0].strip()
@@ -367,14 +363,16 @@ def _buscar_noticias_rss_buzios() -> list[dict]:
             resumo_limpo = re.sub(r"<[^>]+>", " ", desc_raw)
             resumo_limpo = re.sub(r"\s+", " ", resumo_limpo).strip()
             if not resumo_limpo or len(resumo_limpo) < 20:
-                resumo_limpo = f"Cobertura local de Armação dos Búzios. Fonte: {fonte}."
+                resumo_limpo = f"Cobertura atualizada. Fonte: {fonte}."
             else:
-                resumo_limpo = f"{resumo_limpo[:210]}... • Fonte: {fonte}"
+                resumo_limpo = f"{resumo_limpo[:185]}..."
 
-            bairro_det = _detectar_bairro_noticia(f"{titulo_limpo} {resumo_limpo}")
+            base_id = {"buzios": 9000, "rj": 8000, "mundo": 7000}[editoria]
             itens_coletados.append({
-                "id": 9000 + idx,
-                "bairro": bairro_det,
+                "id": base_id + idx,
+                "editoria": editoria,
+                "fonte": fonte,
+                "bairro": fonte,
                 "titulo": titulo_limpo,
                 "resumo": resumo_limpo,
                 "url": link,
@@ -383,17 +381,17 @@ def _buscar_noticias_rss_buzios() -> list[dict]:
             })
 
         if itens_coletados:
-            _CACHE_RSS["ts"] = agora_ts
-            _CACHE_RSS["itens"] = itens_coletados
+            cache["ts"] = agora_ts
+            cache["itens"] = itens_coletados
     except Exception:
         pass
 
-    return _CACHE_RSS["itens"]
+    return cache["itens"]
 
 
 def _programa_ativo_agora() -> tuple[str, str]:
     hora_atual = datetime.now().hour
-    conn = get_connection()
+    conn = get_conn()
     rows = conn.execute("SELECT * FROM programacao ORDER BY id ASC").fetchall()
     conn.close()
     for r in rows:
@@ -447,7 +445,7 @@ async def upload_capa_buzios(
 
 @app.get("/api/status")
 def get_status():
-    conn = get_connection()
+    conn = get_conn()
     row = conn.execute("SELECT * FROM radio_status WHERE id = 1").fetchone()
     conn.close()
     if not row:
@@ -481,7 +479,7 @@ def get_status():
 @app.put("/api/status")
 def update_status(payload: StatusUpdateIn, x_studio_pin: Optional[str] = Header(default=None)):
     verificar_pin(x_studio_pin)
-    conn = get_connection()
+    conn = get_conn()
     conn.execute(
         """
         UPDATE radio_status
@@ -634,7 +632,7 @@ def buzios_agora():
 @app.get("/api/programacao")
 def listar_programacao():
     hora_atual = datetime.now().hour
-    conn = get_connection()
+    conn = get_conn()
     rows = conn.execute("SELECT * FROM programacao ORDER BY id ASC").fetchall()
     conn.close()
 
@@ -652,7 +650,7 @@ def listar_programacao():
 
 @app.get("/api/enquete")
 def get_enquete():
-    conn = get_connection()
+    conn = get_conn()
     row = conn.execute("SELECT * FROM enquetes WHERE ativa = 1 ORDER BY id DESC LIMIT 1").fetchone()
     conn.close()
     if not row:
@@ -667,7 +665,7 @@ def votar_enquete(payload: VotoIn):
         raise HTTPException(status_code=400, detail="Opção inválida. Use a, b ou c.")
 
     coluna = f"votos_{opcao}"
-    conn = get_connection()
+    conn = get_conn()
     conn.execute(f"UPDATE enquetes SET {coluna} = {coluna} + 1 WHERE ativa = 1")
     conn.commit()
     row = conn.execute("SELECT * FROM enquetes WHERE ativa = 1 ORDER BY id DESC LIMIT 1").fetchone()
@@ -678,7 +676,7 @@ def votar_enquete(payload: VotoIn):
 @app.put("/api/enquete")
 def criar_nova_enquete(payload: EnqueteIn, x_studio_pin: Optional[str] = Header(default=None)):
     verificar_pin(x_studio_pin)
-    conn = get_connection()
+    conn = get_conn()
     conn.execute("UPDATE enquetes SET ativa = 0")
     conn.execute(
         """
@@ -694,24 +692,29 @@ def criar_nova_enquete(payload: EnqueteIn, x_studio_pin: Optional[str] = Header(
 
 
 @app.get("/api/noticias")
-def listar_noticias(bairro: Optional[str] = None):
-    conn = get_connection()
-    if bairro and bairro != "Todos":
-        rows = conn.execute(
-            "SELECT * FROM noticias WHERE bairro = ? ORDER BY id DESC LIMIT 15",
-            (bairro,),
-        ).fetchall()
-    else:
-        rows = conn.execute("SELECT * FROM noticias ORDER BY id DESC LIMIT 15").fetchall()
-    conn.close()
-    manuais = [dict(r) for r in rows]
+def listar_noticias(editoria: Optional[str] = "buzios", bairro: Optional[str] = None):
+    ed = (editoria or "buzios").lower().strip()
+    if ed not in ("buzios", "rj", "mundo"):
+        ed = "buzios"
 
-    automaticas = _buscar_noticias_rss_buzios()
-    if bairro and bairro != "Todos":
-        automaticas = [n for n in automaticas if n["bairro"].lower() == bairro.lower()]
+    automaticas = _buscar_rss_por_editoria(ed)
+    if ed == "buzios":
+        conn = get_conn()
+        if bairro and bairro != "Todos":
+            rows = conn.execute(
+                "SELECT * FROM noticias WHERE bairro = ? ORDER BY id DESC LIMIT 12",
+                (bairro,),
+            ).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM noticias ORDER BY id DESC LIMIT 12").fetchall()
+        conn.close()
+        manuais = [dict(r) for r in rows]
+        for m in manuais:
+            m["fonte"] = m.get("bairro", "Redação")
+            m["editoria"] = "buzios"
+        return (manuais + automaticas)[:10]
 
-    combinadas = automaticas + manuais
-    return combinadas[:18]
+    return automaticas[:10]
 
 
 @app.post("/api/noticias")
@@ -721,7 +724,7 @@ def criar_noticia(payload: NoticiaIn, x_studio_pin: Optional[str] = Header(defau
         raise HTTPException(status_code=400, detail="Título e resumo são obrigatórios.")
 
     agora = datetime.now().strftime("%d/%m • %H:%M")
-    conn = get_connection()
+    conn = get_conn()
     cur = conn.execute(
         "INSERT INTO noticias (bairro, titulo, resumo, url, publicado_em) VALUES (?, ?, ?, ?, ?)",
         (payload.bairro.strip(), payload.titulo.strip(), payload.resumo.strip(), (payload.url or "").strip(), agora),
@@ -735,7 +738,7 @@ def criar_noticia(payload: NoticiaIn, x_studio_pin: Optional[str] = Header(defau
 @app.delete("/api/noticias/{noticia_id}")
 def apagar_noticia(noticia_id: int, x_studio_pin: Optional[str] = Header(default=None)):
     verificar_pin(x_studio_pin)
-    conn = get_connection()
+    conn = get_conn()
     conn.execute("DELETE FROM noticias WHERE id = ?", (noticia_id,))
     conn.commit()
     conn.close()
@@ -744,7 +747,7 @@ def apagar_noticia(noticia_id: int, x_studio_pin: Optional[str] = Header(default
 
 @app.get("/api/recados")
 def listar_recados():
-    conn = get_connection()
+    conn = get_conn()
     rows = conn.execute("SELECT * FROM recados ORDER BY id DESC LIMIT 30").fetchall()
     conn.close()
     return [dict(r) for r in rows]
@@ -756,7 +759,7 @@ def criar_recado(payload: RecadoIn):
         raise HTTPException(status_code=400, detail="Nome e mensagem são obrigatórios.")
 
     hora_atual = datetime.now().strftime("%H:%M")
-    conn = get_connection()
+    conn = get_conn()
     cur = conn.execute(
         "INSERT INTO recados (nome, bairro, mensagem, hora) VALUES (?, ?, ?, ?)",
         (payload.nome.strip()[:40], payload.bairro.strip()[:40], payload.mensagem.strip()[:280], hora_atual),
@@ -770,7 +773,7 @@ def criar_recado(payload: RecadoIn):
 @app.delete("/api/recados/{recado_id}")
 def apagar_recado(recado_id: int, x_studio_pin: Optional[str] = Header(default=None)):
     verificar_pin(x_studio_pin)
-    conn = get_connection()
+    conn = get_conn()
     conn.execute("DELETE FROM recados WHERE id = ?", (recado_id,))
     conn.commit()
     conn.close()
